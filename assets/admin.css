@@ -44,6 +44,7 @@
 .shell .stat { padding: 20px; }
 .shell .stat-l { font-size: 13px; color: var(--text-2); }
 .shell .stat-v { margin-top: 8px; font-size: 30px; font-weight: 500; line-height: 1; }
+.shell .stat-v small { font-size: .55em; font-weight: 400; color: var(--text-2); }
 .shell .stat-c { margin-top: 12px; font-size: 12px; color: var(--muted); }
 .shell .stat-c b { color: var(--ok); font-weight: 500; }
 .shell .dash { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
@@ -149,7 +150,18 @@
 .shell .view { padding: 16px; }
 .shell .row2 { grid-template-columns: 1fr; }
 .shell .tbl .hide-sm { display: none; }
-.shell .tbl td, .shell .tbl th { padding-left: 12px; padding-right: 12px; }
+/* ছোট স্ক্রিনে টেবিলের প্রতিটি সারি একটা কার্ড */
+.shell .tbl, .shell .tbl tbody { display: block; }
+.shell .tbl thead { display: none; }
+.shell .tbl tr { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "th h h" "th st act"; column-gap: 12px; row-gap: 6px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.shell .tbl tr:last-child { border-bottom: 0; }
+.shell .tbl td { display: block; padding: 0; border: 0; }
+.shell .tbl .c-th { grid-area: th; align-self: start; }
+.shell .tbl .c-h { grid-area: h; }
+.shell .tbl .c-st { grid-area: st; }
+.shell .tbl .c-act { grid-area: act; }
+.shell .tbl .h { max-width: none; -webkit-line-clamp: 3; }
+.shell .tbl .row-act { margin-right: -8px; }
 .shell .actions { flex-wrap: wrap; }
 
 }

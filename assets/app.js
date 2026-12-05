@@ -49,6 +49,25 @@ const published = () => S.cards.filter((c) => c.status === 'published').sort(byD
 const frameOf = (c) => (FRAMES[c.frame] || FRAMES.crimson).color;
 const paras = (t) => String(t || '').split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean);
 
+// বিভাগের সারি স্ক্রিনে না ধরলে দুই পাশে তীর; যেদিকে আর কিছু নেই সেদিকের তীর লুকায়
+const catEl = $('#catnav');
+function catArrows(reveal) {
+  if (reveal) {
+    const on = catEl.querySelector('[aria-current="page"]');
+    if (on && (on.offsetLeft < catEl.scrollLeft || on.offsetLeft + on.offsetWidth > catEl.scrollLeft + catEl.clientWidth)) {
+      catEl.scrollLeft = on.offsetLeft - (catEl.clientWidth - on.offsetWidth) / 2;
+    }
+  }
+  const max = catEl.scrollWidth - catEl.clientWidth;
+  $('#catPrev').hidden = catEl.scrollLeft <= 2;
+  $('#catNext').hidden = catEl.scrollLeft >= max - 2;
+}
+catEl.addEventListener('scroll', () => catArrows(), { passive: true });
+window.addEventListener('resize', () => catArrows());
+document.fonts?.ready.then(() => catArrows(true)); // বাংলা ফন্ট এলে লেখা চওড়া হয়, তাই আবার মাপি
+$('#catPrev').onclick = () => catEl.scrollBy({ left: -catEl.clientWidth * 0.7, behavior: 'smooth' });
+$('#catNext').onclick = () => catEl.scrollBy({ left: catEl.clientWidth * 0.7, behavior: 'smooth' });
+
 function siteChrome(page, slug) {
   const s = S.settings;
   $('#today').textContent = bnDate(null, true);
@@ -66,6 +85,7 @@ function siteChrome(page, slug) {
   const links = [['home', 'প্রচ্ছদ'], ...Object.entries(SECTIONS).map(([k, v]) => ['section-' + k, v]), ['video', 'ভিডিও']];
   const cur = page === 'section' ? 'section-' + slug : page === 'home' ? 'home' : '';
   $('#catnav').innerHTML = links.map(([h, t]) => `<a href="#${h}" ${h === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('');
+  catArrows(true);
   $('#footCats').innerHTML = Object.entries(SECTIONS).map(([k, v]) => `<a href="#section-${k}">${v}</a>`).join('');
 }
 
@@ -355,7 +375,7 @@ function vDashboard() {
     <div class="stats">
       <div class="panel stat"><div class="stat-l">প্রকাশিত ফটোকার্ড</div><div class="stat-v num">${bn(pub.length)}</div><div class="stat-c">আজ ${bn(today)}টি নতুন</div></div>
       <div class="panel stat"><div class="stat-l">খসড়া</div><div class="stat-v num">${bn(drafts)}</div><div class="stat-c">প্রকাশের অপেক্ষায়</div></div>
-      <div class="panel stat"><div class="stat-l">মোট শেয়ার</div><div class="stat-v num">${bnCount(shares)}</div><div class="stat-c">প্রকাশিত কার্ডগুলোতে</div></div>
+      <div class="panel stat"><div class="stat-l">মোট শেয়ার</div><div class="stat-v num">${bnCount(shares).replace(/ (.+)$/, ' <small>$1</small>')}</div><div class="stat-c">প্রকাশিত কার্ডগুলোতে</div></div>
       <div class="panel stat"><div class="stat-l">টিকারে শিরোনাম</div><div class="stat-v num">${bn(S.ticker.length)}</div><div class="stat-c">এখন সাইটে চলছে</div></div>
     </div>
     <div class="dash">
@@ -376,12 +396,12 @@ function cardTable(list) {
   const w = S.canWrite;
   return `<table class="tbl"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th>অবস্থা</th><th></th></tr></thead><tbody>
     ${list.map((c) => `<tr data-id="${esc(c.id)}">
-      <td><canvas class="thumb" data-card="${esc(c.id)}"></canvas></td>
-      <td><div class="h">${esc(c.headline)}</div></td>
+      <td class="c-th"><canvas class="thumb" data-card="${esc(c.id)}"></canvas></td>
+      <td class="c-h"><div class="h">${esc(c.headline)}</div></td>
       <td class="hide-sm"><span class="cat"><i style="background:${(FRAMES[c.frame] || FRAMES.crimson).color}"></i>${esc(c.category)}</span></td>
       <td class="hide-sm muted-sm num">${bnDate(c.date)}</td>
-      <td><span class="status ${c.status === 'published' ? 'pub' : 'draft'}">${c.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}</span></td>
-      <td><div class="row-act">${w ? `
+      <td class="c-st"><span class="status ${c.status === 'published' ? 'pub' : 'draft'}">${c.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}</span></td>
+      <td class="c-act"><div class="row-act">${w ? `
         <button class="btn btn-ghost btn-sm" data-toggle>${c.status === 'published' ? 'সরিয়ে নিন' : 'পাবলিশ'}</button>
         <a class="btn btn-ghost btn-sm icon-btn" href="#admin-edit" data-edit="${esc(c.id)}" aria-label="সম্পাদনা">${icon('pencil', 16)}</a>
         <button class="btn btn-ghost btn-sm icon-btn" data-del aria-label="মুছুন">${icon('trash-2', 16)}</button>` : ''}
