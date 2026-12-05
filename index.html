@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>নিউজকার্ড২৪</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body>
+
+<!-- ===== মূল সাইট ===== -->
+<div class="site" id="site">
+  <header class="masthead">
+    <div class="wrap masthead-in">
+      <a class="logo" href="#home" aria-label="প্রচ্ছদ">
+        <span class="logo-mark" aria-hidden="true"></span>
+        <span>
+          <span class="logo-word"><span class="b-name"></span><b class="b-suf"></b></span>
+          <span class="logo-sub" id="brandAbout"></span>
+        </span>
+      </a>
+      <div class="mast-meta">
+        <span id="today"></span>
+        <span class="muted" id="loc"></span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="catnav" aria-label="বিভাগ">
+    <div class="wrap catnav-in" id="catnav"></div>
+  </nav>
+
+  <div class="ticker" aria-label="সদ্যপ্রাপ্ত">
+    <div class="wrap ticker-in">
+      <span class="ticker-label">সদ্যপ্রাপ্ত</span>
+      <div class="ticker-track"><div class="ticker-run" id="ticker"></div></div>
+    </div>
+  </div>
+
+  <main id="top">
+    <!-- প্রচ্ছদ -->
+    <div id="pageHome">
+      <section class="wrap section hero" id="lead">
+        <article class="lead" id="leadStory"></article>
+        <aside class="latest">
+          <div class="col-head"><h2>সর্বশেষ</h2></div>
+          <ol class="latest-list" id="latestList"></ol>
+        </aside>
+      </section>
+
+      <section class="wrap section" id="cards">
+        <div class="sec-head">
+          <h2 class="sec-title">ফটোকার্ড <span class="count num" id="cardCount"></span></h2>
+          <div class="filters" id="filters" role="tablist" aria-label="বিভাগ অনুযায়ী"></div>
+        </div>
+        <div class="card-grid" id="cardGrid"><div class="empty">লোড হচ্ছে…</div></div>
+      </section>
+
+      <section class="wrap section lower">
+        <aside class="most" id="most-read">
+          <div class="col-head"><h2>সবচেয়ে আলোচিত</h2><span class="muted-sm">শেয়ার অনুযায়ী</span></div>
+          <ol class="most-list" id="mostRead"></ol>
+        </aside>
+        <div class="videos" id="video">
+          <div class="col-head"><h2>ভিডিও</h2><span class="muted-sm">ইউটিউবে খুলবে</span></div>
+          <div class="video-grid" id="videoGrid"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- বিভাগ পাতা -->
+    <div id="pageSection" hidden>
+      <section class="wrap section">
+        <nav class="crumbs"><a href="#home">প্রচ্ছদ</a><span aria-hidden="true">/</span><span id="secCrumb"></span></nav>
+        <div class="sec-head big">
+          <h1 class="page-title" id="secTitle"></h1>
+          <span class="count num" id="secCount"></span>
+        </div>
+        <div class="card-grid" id="secGrid"></div>
+      </section>
+    </div>
+
+    <!-- সংবাদ পাতা -->
+    <div id="pageNews" hidden>
+      <div class="wrap section" id="story"></div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-top">
+      <div class="f-brand">
+        <span class="logo-word"><span class="b-name"></span><b class="b-suf"></b></span>
+        <p class="muted-sm" id="footAbout"></p>
+      </div>
+      <nav class="f-col"><h3>বিভাগ</h3><div class="f-links" id="footCats"></div></nav>
+      <nav class="f-col"><h3>সাইট</h3><div class="f-links">
+        <a href="#home">প্রচ্ছদ</a><a href="#cards">ফটোকার্ড</a><a href="#most-read">সবচেয়ে আলোচিত</a><a href="#video">ভিডিও</a>
+      </div></nav>
+    </div>
+    <div class="wrap footer-bot">
+      <span class="muted-sm">© <span class="num" id="year"></span> <span class="b-name"></span><span class="b-suf"></span> · সব স্বত্ব সংরক্ষিত</span>
+      <a class="muted-sm f-admin" href="#admin">অ্যাডমিন</a>
+    </div>
+  </footer>
+</div>
+
+<!-- ===== অ্যাডমিন প্যানেল ===== -->
+<div class="shell" id="shell" hidden>
+  <aside class="side" id="side">
+    <a class="brand" href="#admin">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-word"><span class="b-name"></span><b class="b-suf"></b></span>
+      <span class="brand-role">অ্যাডমিন</span>
+    </a>
+
+    <a class="btn btn-accent new-btn" href="#admin-new"><span data-i="plus"></span>নতুন ফটোকার্ড</a>
+
+    <p class="side-label">কনটেন্ট</p>
+    <nav class="side-nav">
+      <a href="#admin" data-view="admin"><span data-i="layout-dashboard"></span>ড্যাশবোর্ড</a>
+      <a href="#admin-cards" data-view="admin-cards"><span data-i="layers"></span>সব ফটোকার্ড<span class="side-count num" id="navCount"></span></a>
+      <a href="#admin-ticker" data-view="admin-ticker"><span data-i="radio"></span>ব্রেকিং টিকার</a>
+      <a href="#admin-lead" data-view="admin-lead"><span data-i="file-text"></span>প্রধান সংবাদ</a>
+      <a href="#admin-video" data-view="admin-video"><span data-i="circle-play"></span>ভিডিও</a>
+    </nav>
+    <p class="side-label">সাইট</p>
+    <nav class="side-nav">
+      <a href="#admin-site" data-view="admin-site"><span data-i="settings"></span>সাইট সেটিং</a>
+      <a href="#cards"><span data-i="external-link"></span>সাইট দেখুন</a>
+    </nav>
+
+    <div class="side-foot">
+      <span class="avatar" aria-hidden="true">ডে</span>
+      <span><span class="who">ডেস্ক সম্পাদক</span><span class="who-sub" id="whoSub">ডেমো অ্যাকাউন্ট</span></span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="bar">
+      <button class="btn btn-ghost icon-btn side-toggle" id="sideToggle" aria-label="মেনু"><span data-i="menu" data-s="18"></span></button>
+      <h1 class="bar-title" id="barTitle"></h1>
+      <span class="bar-date muted-sm" id="barDate"></span>
+    </header>
+    <div class="view" id="view"></div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="assets/icons.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/photocard.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
