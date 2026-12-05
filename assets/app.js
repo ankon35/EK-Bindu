@@ -85,7 +85,7 @@ function cardHTML(c) {
 }
 function fillGrid(grid, list, emptyText) {
   if (S.mode === 'loading') { grid.innerHTML = '<div class="empty">লোড হচ্ছে…</div>'; return; }
-  if (!list.length) { grid.innerHTML = `<div class="empty">${S.mode === 'slow' ? 'ডেটা এখনো পৌঁছায়নি, একটু পরে দেখুন' : emptyText}</div>`; return; }
+  if (!list.length) { grid.innerHTML = `<div class="empty">${S.mode === 'error' ? esc(S.error || 'ডেটা আনা যায়নি') : S.mode === 'slow' ? 'ডেটা এখনো পৌঁছায়নি, একটু পরে দেখুন' : emptyText}</div>`; return; }
   grid.innerHTML = list.map(cardHTML).join('');
   grid.querySelectorAll('.pc').forEach((el) => {
     const card = S.cards.find((c) => c.id === el.dataset.id);
@@ -291,6 +291,8 @@ function setThumb(root, src) {
 }
 
 function notices() {
+  if (S.mode === 'error') return `<div class="notice">${icon('x', 16)}${esc(S.error || 'ডেটা আনা যায়নি')}</div>`;
+  if (S.mode === 'supabase' && S.user && !S.canWrite) return `<div class="notice">${icon('eye', 16)}${esc(S.user.email)} অ্যাকাউন্টে অ্যাডমিন অনুমতি নেই। Supabase এ admins টেবিলে যোগ করুন<button class="btn btn-sm" data-logout>লগআউট</button></div>`;
   if (S.mode === 'local') return `<div class="notice">${icon('eye', 16)}ডেমো মোড: পরিবর্তন শুধু এই ব্রাউজারে সেভ থাকে, অন্যরা দেখবে না</div>`;
   if (S.empty && S.canWrite) return `<div class="notice">${icon('file-text', 16)}ডেটাবেস খালি<button class="btn btn-sm btn-primary" id="loadDemo">ডেমো কনটেন্ট লোড করুন</button></div>`;
   if (!S.canWrite) return `<div class="notice">${icon('eye', 16)}আপনার শুধু দেখার অনুমতি আছে। পাবলিশ করতে মালিকের কাছ থেকে Editor অনুমতি নিন</div>`;
@@ -298,6 +300,7 @@ function notices() {
   return '';
 }
 function bindNotices() {
+  view.querySelectorAll('[data-logout]').forEach((x) => (x.onclick = () => Live.signOut()));
   const b = $('#loadDemo');
   if (b) b.onclick = async () => { b.disabled = true; if (await Live.resetDemo()) toast('ডেমো কনটেন্ট লোড হয়েছে', true); };
 }
@@ -581,7 +584,7 @@ function vSite() {
       <div class="field"><label for="sl">অবস্থান</label><input class="input" id="sl" name="location" value="${esc(s.location)}"></div>
     </div>
     ${w ? `<div class="actions">
-      <button type="button" class="btn btn-ghost" id="reset">${icon('rotate-ccw', 16)}ডেমো কনটেন্টে ফিরুন</button>
+      ${S.mode === 'supabase' ? '<span></span>' : `<button type="button" class="btn btn-ghost" id="reset">${icon('rotate-ccw', 16)}ডেমো কনটেন্টে ফিরুন</button>`}
       <button class="btn btn-accent">সেভ করুন</button>
     </div>` : ''}
   </form></div>`;
@@ -595,17 +598,45 @@ function vSite() {
     if (await Live.saveSite({ settings })) toast('সেটিং সেভ হয়েছে', true);
   };
   const r = $('#reset');
-  r.onclick = () => confirmClick(r, 'সব বদলে যাবে, আবার চাপুন', async () => { if (await Live.resetDemo()) { toast('ডেমো কনটেন্ট ফিরেছে'); vSite(); } });
+  if (r) r.onclick = () => confirmClick(r, 'সব বদলে যাবে, আবার চাপুন', async () => { if (await Live.resetDemo()) { toast('ডেমো কনটেন্ট ফিরেছে'); vSite(); } });
+}
+
+function vLogin() {
+  editorOpen = true; // লেখার সময় লাইভ আপডেটে ফর্ম মুছে না যায়
+  view.innerHTML = `<div class="login"><form class="panel panel-b form" id="lg" autocomplete="on">
+    <div><h2 class="login-t">অ্যাডমিন লগইন</h2><p class="muted-sm">Supabase এ বানানো অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন</p></div>
+    <div class="field"><label for="le">ইমেইল</label><input class="input" type="email" id="le" name="email" autocomplete="username" required></div>
+    <div class="field"><label for="lp">পাসওয়ার্ড</label><input class="input" type="password" id="lp" name="password" autocomplete="current-password" required></div>
+    <p class="login-err" id="lerr" role="alert" hidden></p>
+    <button class="btn btn-accent login-btn">লগইন</button>
+  </form></div>`;
+  const f = $('#lg');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('.login-btn', f), err = $('#lerr');
+    btn.disabled = true; btn.textContent = 'লগইন হচ্ছে…'; err.hidden = true;
+    const msg = await Live.signIn(f.email.value.trim(), f.password.value);
+    if (msg && f.isConnected) { err.textContent = msg; err.hidden = false; btn.disabled = false; btn.textContent = 'লগইন'; }
+  };
+  setTimeout(() => $('#le')?.focus(), 0);
 }
 
 function adminRender(name) {
+  if (S.needsLogin) {
+    vLogin();
+    $('#barTitle').textContent = 'অ্যাডমিন লগইন';
+    $('#whoSub').textContent = 'লগইন করা নেই';
+    $('#logout').hidden = true;
+    return;
+  }
   const views = { 'admin': vDashboard, 'admin-new': () => vEditor(), 'admin-edit': () => (editingId ? vEditor(editingId) : vCards()),
     'admin-cards': vCards, 'admin-ticker': vTicker, 'admin-lead': vLead, 'admin-video': vVideo, 'admin-site': vSite };
   (views[name] || vDashboard)();
   $('#barTitle').textContent = TITLES[name] || TITLES.admin;
   $('#navCount').textContent = bn(S.cards.length);
   $('#barDate').textContent = bnDate(null, true);
-  $('#whoSub').textContent = S.mode === 'local' ? 'লোকাল প্রিভিউ' : S.canWrite ? 'এডিটর' : 'শুধু দেখা';
+  $('#whoSub').textContent = S.mode === 'supabase' && S.user ? S.user.email : S.mode === 'local' ? 'ডেমো মোড' : S.canWrite ? 'এডিটর' : 'শুধু দেখা';
+  $('#logout').hidden = !(S.mode === 'supabase' && S.user);
   const active = name === 'admin-edit' || name === 'admin-new' ? 'admin-cards' : name;
   document.querySelectorAll('.side-nav a[data-view]').forEach((a) => a.classList.toggle('active', a.dataset.view === active));
 }
@@ -627,6 +658,7 @@ function go() {
   else window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', go);
+$('#logout').onclick = () => Live.signOut();
 $('#sideToggle').onclick = (e) => { e.stopPropagation(); $('#side').classList.toggle('open'); };
 document.addEventListener('click', (e) => { if (!e.target.closest('#side')) $('#side').classList.remove('open'); });
 
@@ -639,7 +671,7 @@ Live.subscribe((st) => {
   if (isAdmin()) {
     // এডিটর খোলা থাকলে লেখা হারাবে না, শুধু সংখ্যা আপডেট
     // এডিটর খোলা থাকলে শুধু অনুমতি বা লোডিং অবস্থা বদলালে নতুন করে আঁকে
-    const perm = S.mode + ':' + S.canWrite;
+    const perm = S.mode + ':' + S.canWrite + ':' + (S.user ? S.user.email : '');
     if (editorOpen && perm === lastPerm) { $('#navCount').textContent = bn(S.cards.length); return; }
     lastPerm = perm;
     const y = window.scrollY;

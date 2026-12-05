@@ -1,0 +1,40 @@
+// .env থেকে assets/config.js বানায়, যাতে ব্রাউজার Supabase এর ঠিকানা আর anon key পায়।
+// চালান: node scripts/build-config.mjs
+// anon key ব্রাউজারে যাওয়ার জন্যই বানানো; ডেটা সুরক্ষিত থাকে supabase/schema.sql এর Row Level Security দিয়ে।
+// service_role key কখনো এখানে দেবেন না।
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const envPath = join(root, '.env');
+
+const env = { ...process.env };
+if (existsSync(envPath)) {
+  for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (!m || line.trim().startsWith('#')) continue;
+    env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+}
+
+const url = (env.SUPABASE_URL || '').replace(/\/+$/, '');
+const key = env.SUPABASE_ANON_KEY || '';
+
+if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) {
+  console.error('SUPABASE_URL ঠিক নেই। উদাহরণ: https://abcdefgh.supabase.co (ড্যাশবোর্ডের লিংক না)');
+  process.exit(1);
+}
+const payload = (() => { try { return JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString()); } catch { return null; } })();
+if (!payload) {
+  console.error('SUPABASE_ANON_KEY ঠিক নেই');
+  process.exit(1);
+}
+if (payload.role === 'service_role') {
+  console.error('এটা service_role key। ব্রাউজারে শুধু anon key দেওয়া যায়');
+  process.exit(1);
+}
+
+const out = `// এই ফাইল scripts/build-config.mjs বানায়, হাতে বদলাবেন না\nwindow.NEWSCARD_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseAnonKey: key }, null, 2)};\n`;
+writeFileSync(join(root, 'assets', 'config.js'), out);
+console.log('assets/config.js বানানো হয়েছে →', url);

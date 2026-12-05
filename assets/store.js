@@ -64,18 +64,24 @@ const SEED = {
   ],
 };
 
-/* লাইভ ডেটা: আর্টিফ্যাক্টের শেয়ার্ড ডেটাবেস। site/main এ সাইটের সেটিং, cards কালেকশনে ফটোকার্ড।
-   ডেটাবেস না পেলে (লোকাল প্রিভিউ) ডেমো ডেটা মেমোরিতে চলে, সেভ হয় না */
+/* ডেটা লেয়ার, তিনটি মোড:
+   - supabase: assets/config.js এ Supabase দেওয়া থাকলে সব ডেটা Supabase থেকে আসে (আসল সাইট)
+   - live:     Claude আর্টিফ্যাক্ট হিসেবে চললে আর্টিফ্যাক্টের শেয়ার্ড ডেটাবেস
+   - local:    কোনোটাই না থাকলে ব্রাউজারের localStorage (ডেমো) */
 const Live = (() => {
-  let db = null, assets = null, dl = null, user = null;
-  let site = null, cards = [], mode = 'loading', canWrite = false;
-  let siteReady = false, cardsReady = false;
+  let db = null, assets = null, dl = null, user = null, sb = null;
+  let site = null, cards = [], mode = 'loading', canWrite = false, error = '';
+  let authUser = null, siteReady = false;
   const subs = new Set();
-  const state = () => ({ mode, canWrite, settings: site?.settings || SEED.settings, ticker: site?.ticker || [], lead: site?.lead || null,
-    mostRead: site?.mostRead || [], videos: site?.videos || [], cards, empty: mode === 'live' && siteReady && !site });
+  const state = () => ({ mode, canWrite, error, user: authUser,
+    needsLogin: mode === 'supabase' && !authUser,
+    settings: site?.settings || SEED.settings, ticker: site?.ticker || [], lead: site?.lead || null,
+    mostRead: site?.mostRead || [], videos: site?.videos || [], cards,
+    empty: (mode === 'live' && siteReady && !site) || (mode === 'supabase' && siteReady && !site?.hasSettings && !cards.length) });
   const emit = () => subs.forEach((f) => f(state()));
   const use = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
-  // ডেটাবেস না থাকলে (যেমন GitHub Pages) ব্রাউজারের localStorage এ সেভ হয়
+
+  // ---------- local ----------
   const LOCAL_KEY = 'newscard24:data';
   const toLocal = () => {
     let saved = null;
@@ -90,7 +96,87 @@ const Live = (() => {
   let writing = Promise.resolve();
   const queue = (fn) => (writing = writing.then(fn, fn));
 
+  // ---------- supabase ----------
+  const CARD_FIELDS = ['id', 'status', 'category', 'frame', 'breaking', 'headline', 'tagline', 'body', 'image', 'date', 'shares'];
+  const toRow = (c) => Object.fromEntries(CARD_FIELDS.map((k) => [k, c[k] ?? (k === 'breaking' ? false : k === 'shares' ? 0 : '')]));
+  const leadToRow = (l) => ({ id: 1, category: l.category || '', label: l.label || '', title: l.title || '', summary: l.summary || '',
+    body: l.body || '', image: l.image || '', author: l.author || '', updated_label: l.updated || 'এইমাত্র' });
+  const sbConfig = () => {
+    const c = window.NEWSCARD_CONFIG;
+    return c && /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(c.supabaseUrl || '') && c.supabaseAnonKey ? c : null;
+  };
+  const loadScript = (src) => new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  const sbOk = (r) => {
+    if (r && r.error) throw r.error;
+    return r;
+  };
+
+  async function sbLoad() {
+    try {
+      const [st, ld, tk, vd, cd] = await Promise.all([
+        sb.from('settings').select('name,suffix,about,url,location').eq('id', 1).maybeSingle(),
+        sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
+        sb.from('ticker_items').select('text').order('position'),
+        sb.from('videos').select('yt_id,title,duration').order('position'),
+        sb.from('cards').select(CARD_FIELDS.join(',')).order('date', { ascending: false }).limit(500),
+      ]);
+      [st, ld, tk, vd, cd].forEach(sbOk);
+      const l = ld.data;
+      site = {
+        hasSettings: !!st.data,
+        settings: st.data ? { ...SEED.settings, ...st.data } : SEED.settings,
+        lead: l ? { category: l.category, label: l.label, title: l.title, summary: l.summary, body: l.body, image: l.image, author: l.author, updated: l.updated_label } : null,
+        ticker: tk.data.map((t) => t.text),
+        videos: vd.data.map((v) => ({ yt: v.yt_id, title: v.title, dur: v.duration })),
+      };
+      cards = cd.data;
+      error = '';
+      mode = 'supabase';
+    } catch (e) {
+      mode = 'error';
+      error = /relation|does not exist|schema cache/i.test(e?.message || '')
+        ? 'Supabase এ টেবিল পাওয়া যায়নি। supabase/schema.sql চালান'
+        : 'Supabase থেকে ডেটা আনা যায়নি: ' + (e?.message || 'সংযোগ নেই');
+    }
+    siteReady = true;
+    emit();
+  }
+  async function sbAuth() {
+    const { data } = await sb.auth.getSession();
+    authUser = data.session?.user ? { email: data.session.user.email } : null;
+    canWrite = false;
+    if (authUser) {
+      const r = await sb.rpc('is_admin');
+      canWrite = r.data === true;
+    }
+  }
+  async function initSupabase(cfg) {
+    if (!window.supabase) await loadScript('assets/vendor/supabase.js');
+    sb = window.supabase.createClient(cfg.supabaseUrl.replace(/\/$/, ''), cfg.supabaseAnonKey);
+    await sbAuth();
+    await sbLoad();
+    sb.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        setTimeout(async () => { await sbAuth(); await sbLoad(); }, 0);
+      }
+    });
+    // অন্য কেউ পাবলিশ করলে সাথে সাথে আপডেট
+    let t;
+    sb.channel('newscard').on('postgres_changes', { event: '*', schema: 'public' }, () => {
+      clearTimeout(t); t = setTimeout(sbLoad, 400);
+    }).subscribe();
+  }
+
   async function init() {
+    const cfg = sbConfig();
+    if (cfg) {
+      try { return await initSupabase(cfg); }
+      catch (e) { mode = 'error'; error = 'Supabase চালু করা যায়নি'; siteReady = true; emit(); return; }
+    }
     [db, assets, dl, user] = await Promise.all([use('db'), use('assets'), use('downloads'), use('user')]);
     if (!db) return toLocal();
     mode = 'live';
@@ -104,15 +190,23 @@ const Live = (() => {
     }, () => { clearTimeout(slow); mode = 'error'; emit(); });
     db.collection('cards').onSnapshot((q) => {
       cards = q.docs.map((d) => ({ ...d.data(), id: d.id }));
-      cardsReady = true; emit();
+      emit();
     }, () => {});
   }
 
+  // ---------- লেখা ----------
   const strip = (c) => { const { id, ...rest } = c; return rest; };
+  async function sbSaveSite(patch) {
+    if (patch.settings) sbOk(await sb.from('settings').upsert({ id: 1, ...patch.settings }));
+    if (patch.lead) sbOk(await sb.from('lead_story').upsert(leadToRow(patch.lead)));
+    if (patch.ticker) sbOk(await sb.rpc('replace_ticker', { items: patch.ticker }));
+    if (patch.videos) sbOk(await sb.rpc('replace_videos', { items: patch.videos.map((v) => ({ yt_id: v.yt, title: v.title || '', duration: v.dur || '' })) }));
+  }
   async function saveSite(patch) {
     site = { ...(site || {}), ...structuredClone(patch) };
     emit();
     if (mode === 'local') return persistLocal();
+    if (mode === 'supabase') return queue(() => sbSaveSite(patch)).then(() => true, onWriteError);
     const body = structuredClone(site);
     return queue(() => db.doc('site/main').set(body)).then(() => true, onWriteError);
   }
@@ -121,11 +215,13 @@ const Live = (() => {
     if (i >= 0) cards[i] = { ...card }; else cards.unshift({ ...card });
     emit();
     if (mode === 'local') return persistLocal();
+    if (mode === 'supabase') return sb.from('cards').upsert(toRow(card)).then(sbOk).then(() => true, onWriteError);
     return db.collection('cards').doc(card.id).set(strip(card)).then(() => true, onWriteError);
   }
   async function deleteCard(id) {
     cards = cards.filter((c) => c.id !== id); emit();
     if (mode === 'local') return persistLocal();
+    if (mode === 'supabase') return sb.from('cards').delete().eq('id', id).then(sbOk).then(() => true, onWriteError);
     return db.collection('cards').doc(id).delete().then(() => true, onWriteError);
   }
   async function resetDemo() {
@@ -133,6 +229,13 @@ const Live = (() => {
     const list = s.cards; delete s.cards;
     if (mode === 'local') { site = s; cards = list; emit(); return persistLocal(); }
     try {
+      if (mode === 'supabase') {
+        // আসল সাইটে কিছু মোছে না, শুধু ডেমো কনটেন্ট যোগ করে
+        await sbSaveSite({ settings: s.settings, lead: s.lead, ticker: s.ticker, videos: s.videos });
+        sbOk(await sb.from('cards').upsert(list.map(toRow)));
+        await sbLoad();
+        return true;
+      }
       await Promise.all(cards.filter((c) => !list.some((x) => x.id === c.id)).map((c) => db.collection('cards').doc(c.id).delete()));
       await Promise.all(list.map((c) => db.collection('cards').doc(c.id).set(strip(c))));
       await queue(() => db.doc('site/main').set(s));
@@ -141,18 +244,40 @@ const Live = (() => {
   }
   function onWriteError(e) {
     if (e && e.code === 'invalid_argument') { canWrite = false; emit(); }
-    Live.onError?.(e?.code === 'quota_exceeded' ? 'ডেটাবেসে জায়গা নেই, পুরোনো কার্ড মুছে আবার চেষ্টা করুন' : 'সেভ করা যায়নি, আপনার এডিট করার অনুমতি নেই বা সংযোগ নেই');
+    if (mode === 'supabase') sbLoad();
+    Live.onError?.(e?.code === 'quota_exceeded' ? 'ডেটাবেসে জায়গা নেই, পুরোনো কার্ড মুছে আবার চেষ্টা করুন'
+      : mode === 'supabase' && e?.message ? 'সেভ করা যায়নি: ' + e.message
+      : 'সেভ করা যায়নি, আপনার এডিট করার অনুমতি নেই বা সংযোগ নেই');
     return false;
   }
 
-  /* ছবি: সম্ভব হলে আর্টিফ্যাক্টের ফাইল স্টোরে আপলোড, নাহলে ডেটা URL */
+  // ---------- লগইন (শুধু Supabase) ----------
+  async function signIn(email, password) {
+    if (!sb) return 'Supabase চালু নেই';
+    const r = await sb.auth.signInWithPassword({ email, password });
+    if (r.error) return /invalid/i.test(r.error.message) ? 'ইমেইল বা পাসওয়ার্ড ভুল' : r.error.message;
+    await sbAuth(); await sbLoad();
+    return '';
+  }
+  async function signOut() {
+    if (!sb) return;
+    await sb.auth.signOut();
+    await sbAuth(); await sbLoad();
+  }
+
+  /* ছবি: Supabase স্টোরেজ, আর্টিফ্যাক্টের ফাইল স্টোর, নাহলে ডেটা URL */
   async function uploadImage(dataURL) {
-    if (!assets) return dataURL;
     const blob = await (await fetch(dataURL)).blob();
+    if (mode === 'supabase') {
+      const path = `cards/${new Date().toISOString().slice(0, 10)}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.jpg`;
+      sbOk(await sb.storage.from('images').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }));
+      return sb.storage.from('images').getPublicUrl(path).data.publicUrl;
+    }
+    if (!assets) return dataURL;
     const r = await assets.upload(blob);
     return r.url;
   }
-  const canDownload = () => mode === 'local' || !!dl;
+  const canDownload = () => !db || !!dl;
   async function download(canvas, name) {
     const filename = (name || 'photocard') + '.png';
     let blob;
@@ -165,10 +290,11 @@ const Live = (() => {
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
   return { init, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
-    saveSite, saveCard, deleteCard, resetDemo, uploadImage, download, canDownload,
+    saveSite, saveCard, deleteCard, resetDemo, uploadImage, download, canDownload, signIn, signOut,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
 

@@ -1,0 +1,239 @@
+-- =====================================================================
+-- নিউজকার্ড২৪ · Supabase ডেটাবেস
+-- Supabase ড্যাশবোর্ড → SQL Editor এ পুরো ফাইলটা পেস্ট করে Run করুন।
+-- একাধিকবার চালালেও সমস্যা নেই।
+-- =====================================================================
+
+-- ---------- অ্যাডমিন ----------
+-- কারা পাবলিশ করতে পারবে। Authentication থেকে ইউজার বানিয়ে এখানে যোগ করুন
+-- (নিচে make-admin অংশ দেখুন)।
+create table if not exists public.admins (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select exists (select 1 from public.admins where user_id = auth.uid());
+$$;
+
+-- ---------- সাইট সেটিং (একটাই সারি) ----------
+create table if not exists public.settings (
+  id         smallint primary key default 1 check (id = 1),
+  name       text not null default 'নিউজকার্ড',
+  suffix     text not null default '২৪',
+  about      text not null default '',
+  url        text not null default '',
+  location   text not null default 'ঢাকা',
+  updated_at timestamptz not null default now()
+);
+
+-- ---------- প্রধান সংবাদ (একটাই সারি) ----------
+create table if not exists public.lead_story (
+  id            smallint primary key default 1 check (id = 1),
+  category      text not null default '',
+  label         text not null default '',
+  title         text not null default '',
+  summary       text not null default '',
+  body          text not null default '',
+  image         text not null default '',
+  author        text not null default '',
+  updated_label text not null default 'এইমাত্র',
+  updated_at    timestamptz not null default now()
+);
+
+-- ---------- ব্রেকিং টিকার ----------
+create table if not exists public.ticker_items (
+  id         bigint generated always as identity primary key,
+  text       text not null check (char_length(text) between 1 and 300),
+  position   integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- ভিডিও ----------
+create table if not exists public.videos (
+  id         bigint generated always as identity primary key,
+  yt_id      text not null check (yt_id ~ '^[A-Za-z0-9_-]{11}$'),
+  title      text not null default '',
+  duration   text not null default '',
+  position   integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- ফটোকার্ড ও সংবাদ ----------
+create table if not exists public.cards (
+  id         text primary key check (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  status     text not null default 'draft' check (status in ('draft', 'published')),
+  category   text not null,
+  frame      text not null default 'crimson' check (frame in ('crimson', 'amber', 'teal', 'cobalt')),
+  breaking   boolean not null default false,
+  headline   text not null check (char_length(headline) between 1 and 300),
+  tagline    text not null default '',
+  body       text not null default '',
+  image      text not null default '',
+  date       date not null default current_date,
+  shares     integer not null default 0 check (shares >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists cards_status_date_idx on public.cards (status, date desc);
+
+-- updated_at নিজে থেকে বদলায়
+create or replace function public.touch_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists settings_touch on public.settings;
+create trigger settings_touch before update on public.settings
+  for each row execute function public.touch_updated_at();
+drop trigger if exists lead_story_touch on public.lead_story;
+create trigger lead_story_touch before update on public.lead_story
+  for each row execute function public.touch_updated_at();
+drop trigger if exists cards_touch on public.cards;
+create trigger cards_touch before update on public.cards
+  for each row execute function public.touch_updated_at();
+
+-- ---------- টিকার আর ভিডিও একসাথে বদলানোর ফাংশন ----------
+create or replace function public.replace_ticker(items text[])
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'শুধু অ্যাডমিন টিকার বদলাতে পারবেন' using errcode = '42501';
+  end if;
+  delete from public.ticker_items where true;
+  insert into public.ticker_items (text, position)
+  select trim(t), i::int
+  from unnest(coalesce(items, '{}')) with ordinality as u(t, i)
+  where char_length(trim(t)) > 0;
+end;
+$$;
+
+create or replace function public.replace_videos(items jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'শুধু অ্যাডমিন ভিডিও বদলাতে পারবেন' using errcode = '42501';
+  end if;
+  delete from public.videos where true;
+  insert into public.videos (yt_id, title, duration, position)
+  select v ->> 'yt_id', coalesce(v ->> 'title', ''), coalesce(v ->> 'duration', ''), i::int
+  from jsonb_array_elements(coalesce(items, '[]'::jsonb)) with ordinality as u(v, i);
+end;
+$$;
+
+-- ---------- অনুমতি ----------
+grant usage on schema public to anon, authenticated;
+grant select on public.settings, public.lead_story, public.ticker_items, public.videos, public.cards to anon, authenticated;
+grant insert, update, delete on public.settings, public.lead_story, public.ticker_items, public.videos, public.cards to authenticated;
+grant select on public.admins to anon, authenticated;
+revoke all on function public.replace_ticker(text[]) from public, anon;
+revoke all on function public.replace_videos(jsonb) from public, anon;
+grant execute on function public.replace_ticker(text[]) to authenticated;
+grant execute on function public.replace_videos(jsonb) to authenticated;
+grant execute on function public.is_admin() to anon, authenticated;
+
+-- ---------- Row Level Security ----------
+-- সবাই পড়তে পারে (খসড়া কার্ড শুধু অ্যাডমিন), লিখতে পারে শুধু অ্যাডমিন
+alter table public.admins       enable row level security;
+alter table public.settings     enable row level security;
+alter table public.lead_story   enable row level security;
+alter table public.ticker_items enable row level security;
+alter table public.videos       enable row level security;
+alter table public.cards        enable row level security;
+
+drop policy if exists "admins read own" on public.admins;
+create policy "admins read own" on public.admins
+  for select to anon, authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists "public read" on public.settings;
+create policy "public read" on public.settings for select to anon, authenticated using (true);
+
+drop policy if exists "public read" on public.lead_story;
+create policy "public read" on public.lead_story for select to anon, authenticated using (true);
+
+drop policy if exists "public read" on public.ticker_items;
+create policy "public read" on public.ticker_items for select to anon, authenticated using (true);
+
+drop policy if exists "public read" on public.videos;
+create policy "public read" on public.videos for select to anon, authenticated using (true);
+
+drop policy if exists "public read published" on public.cards;
+create policy "public read published" on public.cards for select to anon, authenticated
+  using (status = 'published' or public.is_admin());
+
+-- লেখা, বদলানো, মোছা: শুধু অ্যাডমিন
+do $$
+declare t text;
+begin
+  foreach t in array array['settings', 'lead_story', 'ticker_items', 'videos', 'cards'] loop
+    execute format('drop policy if exists "admin write" on public.%I', t);
+    execute format('drop policy if exists "admin insert" on public.%I', t);
+    execute format('drop policy if exists "admin update" on public.%I', t);
+    execute format('drop policy if exists "admin delete" on public.%I', t);
+    execute format('create policy "admin insert" on public.%I for insert to authenticated with check ((select public.is_admin()))', t);
+    execute format('create policy "admin update" on public.%I for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()))', t);
+    execute format('create policy "admin delete" on public.%I for delete to authenticated using ((select public.is_admin()))', t);
+  end loop;
+end $$;
+
+-- ---------- ছবির স্টোরেজ ----------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('images', 'images', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+drop policy if exists "images public read" on storage.objects;
+create policy "images public read" on storage.objects for select to anon, authenticated
+  using (bucket_id = 'images');
+drop policy if exists "images admin insert" on storage.objects;
+create policy "images admin insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'images' and public.is_admin());
+drop policy if exists "images admin update" on storage.objects;
+create policy "images admin update" on storage.objects for update to authenticated
+  using (bucket_id = 'images' and public.is_admin());
+drop policy if exists "images admin delete" on storage.objects;
+create policy "images admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'images' and public.is_admin());
+
+-- ---------- লাইভ আপডেট (Realtime) ----------
+-- পাবলিশ করলে খোলা সাইট নিজে থেকে আপডেট হয়
+do $$
+declare t text;
+begin
+  foreach t in array array['settings', 'lead_story', 'ticker_items', 'videos', 'cards'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+-- =====================================================================
+-- নিজেকে অ্যাডমিন বানানো
+-- ১. Authentication → Users → Add user থেকে আপনার ইমেইল আর পাসওয়ার্ড দিয়ে ইউজার বানান
+--    ("Auto Confirm User" চালু রাখুন)
+-- ২. নিচের লাইনে ইমেইল বদলে শুধু এই লাইনটা চালান:
+--
+-- insert into public.admins (user_id) select id from auth.users where email = 'আপনার@ইমেইল.com';
+-- =====================================================================

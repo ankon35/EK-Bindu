@@ -1,0 +1,8 @@
+# গোপন মান, গিটে যাবে না
+.env
+.env.*
+!.env.example
+# .env থেকে বানানো হয়: node scripts/build-config.mjs
+assets/config.js
+node_modules/
+.DS_Store
