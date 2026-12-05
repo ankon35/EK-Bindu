@@ -587,9 +587,10 @@ function vSite() {
       ${S.mode === 'supabase' ? '<span></span>' : `<button type="button" class="btn btn-ghost" id="reset">${icon('rotate-ccw', 16)}ডেমো কনটেন্টে ফিরুন</button>`}
       <button class="btn btn-accent">সেভ করুন</button>
     </div>` : ''}
-  </form></div>`;
+  </form>${S.mode === 'supabase' && w ? pwPanel() : ''}</div>`;
   bindNotices();
   if (!w) return;
+  bindPwPanel();
   $('#sf').onsubmit = async (e) => {
     e.preventDefault();
     const el = e.target.elements;
@@ -601,24 +602,70 @@ function vSite() {
   if (r) r.onclick = () => confirmClick(r, 'সব বদলে যাবে, আবার চাপুন', async () => { if (await Live.resetDemo()) { toast('ডেমো কনটেন্ট ফিরেছে'); vSite(); } });
 }
 
+function bindEyes(root) {
+  root.querySelectorAll('[data-eye]').forEach((b) => (b.onclick = () => {
+    const inp = document.getElementById(b.dataset.eye), show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.innerHTML = icon(show ? 'eye-off' : 'eye', 16);
+    b.setAttribute('aria-label', show ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন');
+  }));
+}
+
+function pwPanel() {
+  const f = (id, label, ac) => `<div class="field"><label for="${id}">${label}</label><div class="pw">
+    <input class="input" type="password" id="${id}" name="${id}" autocomplete="${ac}" required>
+    <button type="button" class="pw-eye" aria-label="পাসওয়ার্ড দেখুন" data-eye="${id}">${icon('eye', 16)}</button></div></div>`;
+  return `<form class="panel form panel-b" id="pf">
+    <div class="pf-head"><h2 class="panel-t">অ্যাডমিন পাসওয়ার্ড</h2><p class="muted-sm">বদলানোর পর নতুন পাসওয়ার্ড দিয়ে ঢুকতে হবে</p></div>
+    <input type="text" name="username" value="admin" autocomplete="username" hidden>
+    ${f('pw0', 'এখনকার পাসওয়ার্ড', 'current-password')}
+    <div class="row2">${f('pw1', 'নতুন পাসওয়ার্ড <span class="hint">কমপক্ষে ৫ অক্ষর</span>', 'new-password')}${f('pw2', 'আবার লিখুন', 'new-password')}</div>
+    <p class="login-err" id="perr" role="alert" hidden></p>
+    <div class="actions"><span></span><button class="btn btn-accent">পাসওয়ার্ড বদলান</button></div>
+  </form>`;
+}
+
+function bindPwPanel() {
+  const f = $('#pf');
+  if (!f) return;
+  bindEyes(f);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('#perr'), btn = $('.btn-accent', f), el = f.elements;
+    const fail = (m) => { err.textContent = m; err.hidden = false; };
+    err.hidden = true;
+    if (el.pw1.value.length < 5) return fail('নতুন পাসওয়ার্ড কমপক্ষে ৫ অক্ষরের হতে হবে');
+    if (el.pw1.value !== el.pw2.value) return fail('নতুন পাসওয়ার্ড দুই ঘরে এক হয়নি');
+    btn.disabled = true;
+    const msg = await Live.changePassword(el.pw0.value, el.pw1.value);
+    btn.disabled = false;
+    if (msg) return fail(msg);
+    f.reset();
+    toast('পাসওয়ার্ড বদলানো হয়েছে');
+  };
+}
+
 function vLogin() {
   editorOpen = true; // লেখার সময় লাইভ আপডেটে ফর্ম মুছে না যায়
   view.innerHTML = `<div class="login"><form class="panel panel-b form" id="lg" autocomplete="on">
-    <div><h2 class="login-t">অ্যাডমিন লগইন</h2><p class="muted-sm">Supabase এ বানানো অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন</p></div>
-    <div class="field"><label for="le">ইমেইল</label><input class="input" type="email" id="le" name="email" autocomplete="username" required></div>
-    <div class="field"><label for="lp">পাসওয়ার্ড</label><input class="input" type="password" id="lp" name="password" autocomplete="current-password" required></div>
+    <div class="login-head"><span class="login-ic">${icon('lock', 20)}</span><div><h2 class="login-t">অ্যাডমিন প্যানেল</h2><p class="muted-sm">ঢুকতে পাসওয়ার্ড দিন</p></div></div>
+    <input type="text" name="username" value="admin" autocomplete="username" hidden>
+    <div class="field"><label for="lp">পাসওয়ার্ড</label>
+      <div class="pw"><input class="input" type="password" id="lp" name="password" autocomplete="current-password" required>
+      <button type="button" class="pw-eye" aria-label="পাসওয়ার্ড দেখুন" data-eye="lp">${icon('eye', 16)}</button></div></div>
     <p class="login-err" id="lerr" role="alert" hidden></p>
-    <button class="btn btn-accent login-btn">লগইন</button>
+    <button class="btn btn-accent login-btn">ঢুকুন</button>
   </form></div>`;
   const f = $('#lg');
   f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = $('.login-btn', f), err = $('#lerr');
-    btn.disabled = true; btn.textContent = 'লগইন হচ্ছে…'; err.hidden = true;
-    const msg = await Live.signIn(f.email.value.trim(), f.password.value);
-    if (msg && f.isConnected) { err.textContent = msg; err.hidden = false; btn.disabled = false; btn.textContent = 'লগইন'; }
+    btn.disabled = true; btn.textContent = 'যাচাই হচ্ছে…'; err.hidden = true;
+    const msg = await Live.signIn(f.password.value);
+    if (msg && f.isConnected) { err.textContent = msg; err.hidden = false; btn.disabled = false; btn.textContent = 'ঢুকুন'; f.password.select(); }
   };
-  setTimeout(() => $('#le')?.focus(), 0);
+  bindEyes(f);
+  setTimeout(() => $('#lp')?.focus(), 0);
 }
 
 function adminRender(name) {
@@ -635,7 +682,7 @@ function adminRender(name) {
   $('#barTitle').textContent = TITLES[name] || TITLES.admin;
   $('#navCount').textContent = bn(S.cards.length);
   $('#barDate').textContent = bnDate(null, true);
-  $('#whoSub').textContent = S.mode === 'supabase' && S.user ? S.user.email : S.mode === 'local' ? 'ডেমো মোড' : S.canWrite ? 'এডিটর' : 'শুধু দেখা';
+  $('#whoSub').textContent = S.mode === 'supabase' && S.user ? (S.canWrite ? 'অ্যাডমিন' : S.user.email) : S.mode === 'local' ? 'ডেমো মোড' : S.canWrite ? 'এডিটর' : 'শুধু দেখা';
   $('#logout').hidden = !(S.mode === 'supabase' && S.user);
   const active = name === 'admin-edit' || name === 'admin-new' ? 'admin-cards' : name;
   document.querySelectorAll('.side-nav a[data-view]').forEach((a) => a.classList.toggle('active', a.dataset.view === active));

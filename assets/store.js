@@ -252,11 +252,23 @@ const Live = (() => {
   }
 
   // ---------- লগইন (শুধু Supabase) ----------
-  async function signIn(email, password) {
+  // প্যানেলে শুধু পাসওয়ার্ড চাওয়া হয়; পেছনে এই অ্যাকাউন্ট (supabase/schema.sql দেখুন)
+  const ADMIN_EMAIL = 'admin@ek-bindu.local';
+  async function signIn(password) {
     if (!sb) return 'Supabase চালু নেই';
-    const r = await sb.auth.signInWithPassword({ email, password });
-    if (r.error) return /invalid/i.test(r.error.message) ? 'ইমেইল বা পাসওয়ার্ড ভুল' : r.error.message;
+    const r = await sb.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
+    if (r.error) {
+      if (/invalid/i.test(r.error.message)) return 'পাসওয়ার্ড ভুল';
+      if (/rate|too many/i.test(r.error.message)) return 'অনেকবার চেষ্টা হয়েছে, একটু পরে আবার চেষ্টা করুন';
+      return r.error.message;
+    }
     await sbAuth(); await sbLoad();
+    return '';
+  }
+  async function changePassword(oldPassword, newPassword) {
+    if (!sb) return 'Supabase চালু নেই';
+    const r = await sb.rpc('change_admin_password', { old_password: oldPassword, new_password: newPassword });
+    if (r.error) return r.error.message || 'পাসওয়ার্ড বদলানো যায়নি';
     return '';
   }
   async function signOut() {
@@ -294,7 +306,7 @@ const Live = (() => {
   }
 
   return { init, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
-    saveSite, saveCard, deleteCard, resetDemo, uploadImage, download, canDownload, signIn, signOut,
+    saveSite, saveCard, deleteCard, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
 

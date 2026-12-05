@@ -18,13 +18,19 @@
 ১. **টেবিল বানানো।** Supabase ড্যাশবোর্ড → SQL Editor এ প্রথমে `supabase/schema.sql`, তারপর `supabase/seed.sql` চালান। দুটোই একাধিকবার চালানো যায়; seed আগের ডেটা মোছে না।
    (Ek-Bindu প্রজেক্টে এই দুটো আগেই চালানো হয়েছে।)
 
-২. **অ্যাডমিন বানানো।** Authentication → Users → Add user থেকে ইমেইল আর পাসওয়ার্ড দিয়ে ইউজার বানান ("Auto Confirm User" চালু রাখুন)। তারপর SQL Editor এ:
+২. **অ্যাডমিন পাসওয়ার্ড।** `schema.sql` নিজেই অ্যাডমিন বানায়। অ্যাডমিন প্যানেলে (`#admin`) শুধু পাসওয়ার্ড লাগে, শুরুর পাসওয়ার্ড **`admin`**।
+   প্রথমবার ঢুকেই **সাইট সেটিং → অ্যাডমিন পাসওয়ার্ড** থেকে বদলে নিন, কারণ `admin` সবাই আন্দাজ করতে পারে।
 
-   ```sql
-   insert into public.admins (user_id) select id from auth.users where email = 'আপনার@ইমেইল.com';
-   ```
+   - পাসওয়ার্ড ডেটাবেসে (Supabase এর `auth.users`) bcrypt হ্যাশ হয়ে থাকে, সাধারণ লেখা হিসেবে কোথাও থাকে না।
+   - পেছনে একটা লুকানো অ্যাকাউন্ট আছে: `admin@ek-bindu.local`। প্যানেল এই ঠিকানা নিজেই পাঠায়।
+   - পাসওয়ার্ড ভুলে গেলে SQL Editor এ চালান:
 
-   শুধু `admins` টেবিলে থাকা ইউজাররাই কার্ড পাবলিশ, এডিট বা ডিলিট করতে পারবেন। বাকিরা শুধু পাবলিশ হওয়া কনটেন্ট দেখবে।
+     ```sql
+     update auth.users set encrypted_password = extensions.crypt('নতুন-পাসওয়ার্ড', extensions.gen_salt('bf'))
+     where email = 'admin@ek-bindu.local';
+     ```
+
+   - Authentication → Sign In / Providers এ "Allow new users to sign up" বন্ধ রাখুন, যাতে অচেনা কেউ অ্যাকাউন্ট খুলতে না পারে (খুললেও অ্যাডমিন হবে না)।
 
 ৩. **কী বসানো।** `.env.example` কপি করে `.env` বানান, তারপর Project Settings → API থেকে URL আর anon key বসান। এরপর:
 
@@ -41,7 +47,7 @@
 python3 -m http.server 8000
 ```
 
-তারপর `http://localhost:8000` আর অ্যাডমিনের জন্য `http://localhost:8000/#admin` (Supabase এর ইমেইল আর পাসওয়ার্ড দিয়ে লগইন)।
+তারপর `http://localhost:8000` আর অ্যাডমিনের জন্য `http://localhost:8000/#admin` (পাসওয়ার্ড দিয়ে ঢুকুন)।
 
 ## হোস্টিং
 

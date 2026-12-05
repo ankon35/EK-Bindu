@@ -230,10 +230,55 @@ begin
 end $$;
 
 -- =====================================================================
--- নিজেকে অ্যাডমিন বানানো
--- ১. Authentication → Users → Add user থেকে আপনার ইমেইল আর পাসওয়ার্ড দিয়ে ইউজার বানান
---    ("Auto Confirm User" চালু রাখুন)
--- ২. নিচের লাইনে ইমেইল বদলে শুধু এই লাইনটা চালান:
---
--- insert into public.admins (user_id) select id from auth.users where email = 'আপনার@ইমেইল.com';
+-- অ্যাডমিন পাসওয়ার্ড
+-- অ্যাডমিন প্যানেলে শুধু পাসওয়ার্ড লাগে। পেছনে একটা লুকানো অ্যাকাউন্ট আছে
+-- (admin@ek-bindu.local), পাসওয়ার্ড bcrypt হ্যাশ হয়ে auth.users এ থাকে।
+-- শুরুর পাসওয়ার্ড: admin. প্যানেলের সাইট সেটিং থেকে বদলানো যায়।
 -- =====================================================================
+do $$
+declare uid uuid;
+begin
+  select id into uid from auth.users where email = 'admin@ek-bindu.local';
+  if uid is null then
+    uid := gen_random_uuid();
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', 'admin@ek-bindu.local',
+      extensions.crypt('admin', extensions.gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+    insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (uid::text, uid, jsonb_build_object('sub', uid::text, 'email', 'admin@ek-bindu.local', 'email_verified', true),
+      'email', now(), now(), now());
+  end if;
+  insert into public.admins (user_id) values (uid) on conflict do nothing;
+end $$;
+
+-- পাসওয়ার্ড বদলানো: আগের পাসওয়ার্ড মিললে তবেই
+create or replace function public.change_admin_password(old_password text, new_password text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null or not exists (select 1 from public.admins where user_id = uid) then
+    raise exception 'শুধু অ্যাডমিন পাসওয়ার্ড বদলাতে পারবেন' using errcode = '42501';
+  end if;
+  if char_length(coalesce(new_password, '')) < 5 then
+    raise exception 'নতুন পাসওয়ার্ড কমপক্ষে ৫ অক্ষরের হতে হবে' using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from auth.users
+    where id = uid and encrypted_password = extensions.crypt(coalesce(old_password, ''), encrypted_password)
+  ) then
+    raise exception 'আগের পাসওয়ার্ড মেলেনি' using errcode = '28P01';
+  end if;
+  update auth.users
+  set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')), updated_at = now()
+  where id = uid;
+end;
+$$;
+revoke all on function public.change_admin_password(text, text) from public, anon;
+grant execute on function public.change_admin_password(text, text) to authenticated;

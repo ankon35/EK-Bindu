@@ -167,3 +167,13 @@
 .shell .login-btn { height: 44px; justify-content: center; }
 .shell .who-wrap { min-width: 0; flex: 1; }
 .shell .who-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell .panel-t { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.shell .narrow > .panel + .panel { margin-top: 20px; }
+.shell .login-head { display: flex; align-items: center; gap: 14px; }
+.shell .login-ic { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); color: var(--text); }
+.shell .pw { position: relative; }
+.shell .pw .input { width: 100%; padding-right: 44px; }
+.shell .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.shell .pw-eye:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+.shell .login-head p, .shell .pf-head p { margin: 0; }
+.shell .login-head .login-t { margin: 0 0 2px; }
