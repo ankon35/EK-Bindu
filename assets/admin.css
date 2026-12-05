@@ -133,10 +133,6 @@
 
 
 /* টোস্ট */
-.toast { position: fixed; right: 24px; bottom: 24px; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,.35); animation: rise2 .3s var(--ease); }
-.toast .i { color: #1b8f5a; }
-.toast a { padding: 4px 10px; border-radius: 6px; background: rgba(11,13,20,.08); }
-@keyframes rise2 { from { opacity: 0; transform: translateY(8px); } }
 @media (max-width: 1180px) {.shell .editor, .shell .dash { grid-template-columns: 1fr; }
 .shell .preview { position: static; order: -1; max-width: 520px; }
 .shell .stats { grid-template-columns: repeat(2, 1fr); }
@@ -165,7 +161,6 @@
 .shell .actions { flex-wrap: wrap; }
 
 }
-.toast[hidden] { display: none; }
 
 .shell[hidden], .site[hidden] { display: none; }
 .shell .notice { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--card); font-size: 14px; color: var(--text-2); }

@@ -42,7 +42,12 @@ if (outDir !== root) {
   // শুধু ওয়েবসাইটের ফাইল; .env, supabase/, scripts/ বাইরে থাকে
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  for (const f of ['index.html', 'assets', 'img']) cpSync(join(root, f), join(outDir, f), { recursive: true });
+  // index.html এখানে যায় না: পাতাগুলো api/render.js সার্ভারে বানায় (vercel.json এর rewrites)
+  for (const f of ['assets', 'img', 'favicon.ico', 'favicon.svg', 'apple-touch-icon.png']) cpSync(join(root, f), join(outDir, f), { recursive: true });
+  // robots.txt এ সাইটম্যাপের পুরো ঠিকানা লাগে
+  const site = (env.SITE_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + env.VERCEL_PROJECT_PRODUCTION_URL : '')).replace(/\/+$/, '');
+  const robots = readFileSync(join(root, 'robots.txt'), 'utf8');
+  writeFileSync(join(outDir, 'robots.txt'), site ? robots.replace('__SITE__', site) : robots.replace(/^Sitemap:.*\n/m, ''));
 }
 writeFileSync(join(outDir, 'assets', 'config.js'), out);
 console.log(join(outDir, 'assets', 'config.js').replace(root + '/', ''), 'বানানো হয়েছে →', url);

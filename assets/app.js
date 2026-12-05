@@ -6,7 +6,7 @@ let S = Live.state();
 let toastTimer;
 function toast(msg, siteLink) {
   const t = $('#toast');
-  t.innerHTML = icon('check', 16) + `<span>${esc(msg)}</span>` + (siteLink ? `<a href="#cards">সাইটে দেখুন</a>` : '');
+  t.innerHTML = icon('check', 16) + `<span>${esc(msg)}</span>` + (siteLink ? `<a href="/#cards">সাইটে দেখুন</a>` : '');
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), 3200);
@@ -37,17 +37,23 @@ function chrome() {
   const s = S.settings;
   document.querySelectorAll('.b-name').forEach((e) => (e.textContent = s.name));
   document.querySelectorAll('.b-suf').forEach((e) => (e.textContent = s.suffix));
-  document.title = `${s.name}${s.suffix} · ফটোকার্ড, প্রধান সংবাদ ও ভিডিও`;
+}
+// পাতা বদলালে শিরোনাম, বিবরণ আর canonical ঠিকানাও বদলায়
+function setMeta(m) {
+  document.title = m.title;
+  const desc = $('meta[name="description"]');
+  if (desc && m.description) desc.content = m.description;
+  const canon = $('link[rel="canonical"]');
+  if (canon && m.path) canon.href = location.origin + m.path;
+  let rob = $('meta[name="robots"]');
+  if (!rob) { rob = document.createElement('meta'); rob.name = 'robots'; document.head.appendChild(rob); }
+  rob.content = m.noindex || m.status === 404 ? 'noindex, follow' : 'index, follow, max-image-preview:large';
 }
 
 /* ================= মূল সাইট ================= */
-const SECTIONS = { national: 'জাতীয়', politics: 'রাজনীতি', economy: 'অর্থনীতি', sports: 'খেলাধুলা', international: 'আন্তর্জাতিক', entertainment: 'বিনোদন', technology: 'প্রযুক্তি', quote: 'উক্তি' };
-const slugOf = (cat) => Object.keys(SECTIONS).find((k) => SECTIONS[k] === cat);
-const byDate = (a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id);
+const { SECTIONS } = View;
 let filter = 'সব';
-const published = () => S.cards.filter((c) => c.status === 'published').sort(byDate);
-const frameOf = (c) => (FRAMES[c.frame] || FRAMES.crimson).color;
-const paras = (t) => String(t || '').split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean);
+const published = () => View.published(S.cards);
 
 // বিভাগের সারি স্ক্রিনে না ধরলে দুই পাশে তীর; যেদিকে আর কিছু নেই সেদিকের তীর লুকায়
 const catEl = $('#catnav');
@@ -79,14 +85,11 @@ function siteChrome(page, slug) {
   $('#ticker').classList.toggle('is-sk', loading());
   if (loading()) $('#ticker').innerHTML = skl(46) + skl(30);
   else {
-    const items = S.ticker.map((t) => `<span>${esc(t)}</span>`).join('');
-    $('#ticker').innerHTML = items + items;
+    $('#ticker').innerHTML = View.ticker(S.ticker);
   }
-  const links = [['home', 'প্রচ্ছদ'], ...Object.entries(SECTIONS).map(([k, v]) => ['section-' + k, v]), ['video', 'ভিডিও']];
-  const cur = page === 'section' ? 'section-' + slug : page === 'home' ? 'home' : '';
-  $('#catnav').innerHTML = links.map(([h, t]) => `<a href="#${h}" ${h === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('');
+  $('#catnav').innerHTML = View.catnav(page, slug);
   catArrows(true);
-  $('#footCats').innerHTML = Object.entries(SECTIONS).map(([k, v]) => `<a href="#section-${k}">${v}</a>`).join('');
+  $('#footCats').innerHTML = View.footCats();
 }
 
 /* স্কেলেটন: ডেটা আসার আগে আসল লেআউটের মাপে ধূসর ব্লক */
@@ -109,31 +112,24 @@ const SK = {
       <aside class="story-side"><div><div class="col-head">${skl(40, 'sk-line')}</div><span class="sk sk-square"></span></div></aside></div></div>`,
 };
 
-const IMG_IN = `onload="this.classList.add('in')" onerror="this.classList.add('in','bad')"`;
-function thumbHTML(c) {
-  const img = safeImg(c.image);
-  if (img) return `<span class="thumb"><img src="${esc(img)}" alt="" loading="lazy" ${IMG_IN}></span>`;
-  const quote = c.category === 'উক্তি' || /^[“"]/.test(c.headline || '');
-  const ink = c.frame === 'amber' ? '#1a1206' : '#fff';
-  return `<span class="thumb text${quote ? '' : ' cat'}" style="background:${frameOf(c)};color:${ink}">${quote ? '“' : esc(c.category)}</span>`;
-}
-
-function cardHTML(c) {
-  return `
-    <article class="pc" data-id="${esc(c.id)}">
-      <a class="pc-img" href="#news-${esc(c.id)}" aria-label="${esc(c.headline)}"><canvas></canvas></a>
-      <div class="pc-foot">
-        <span class="shares num">${bnCount(c.shares || 0)} শেয়ার</span>
-        <button class="btn btn-ghost btn-sm icon-btn" data-copy aria-label="শিরোনাম কপি" title="শিরোনাম কপি">${icon('copy', 16)}</button>
-        ${Live.canDownload() ? `<button class="btn btn-ghost btn-sm icon-btn" data-dl aria-label="ফটোকার্ড ডাউনলোড" title="ফটোকার্ড ডাউনলোড">${icon('download', 16)}</button>` : ''}
-      </div>
-    </article>`;
-}
+const cardHTML = (c) => View.card(c, Live.canDownload());
 // ছবি লোড হয়ে ক্যানভাসে আঁকা শেষ না হওয়া পর্যন্ত ঝিলমিল
+// ১০৮০ পিক্সেলের ক্যানভাস আঁকা ভারী কাজ, তাই স্ক্রিনের কাছে এলে তবেই আঁকি
+const drawLater = new WeakMap();
+const drawObs = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => entries.forEach((e) => {
+  if (!e.isIntersecting) return;
+  drawObs.unobserve(e.target);
+  const f = drawLater.get(e.target);
+  drawLater.delete(e.target);
+  if (f) f();
+}), { rootMargin: '400px 0px' }) : null;
 function drawCard(canvas, card) {
   const box = canvas.parentElement;
   box.classList.add('sk');
-  Promise.resolve(renderCard(canvas, card, S.settings)).finally(() => box.classList.remove('sk'));
+  const paint = () => Promise.resolve(renderCard(canvas, card, S.settings)).finally(() => box.classList.remove('sk'));
+  if (!drawObs) return paint();
+  drawLater.set(canvas, paint);
+  drawObs.observe(canvas);
 }
 function fillGrid(grid, list, emptyText) {
   if (loading()) { grid.innerHTML = SK.cards(grid.id === 'cardGrid' ? 8 : 4); return; }
@@ -166,44 +162,18 @@ function renderHome() {
     $('#videoGrid').innerHTML = SK.videos();
     return;
   }
-  const l = S.lead;
-  if (l) {
-    const img = safeImg(l.image);
-    $('#leadStory').innerHTML = `
-      <a class="lead-link" href="#news-lead">
-        <div class="lead-media">${img ? `<img src="${esc(img)}" alt="" ${IMG_IN}>` : ''}</div>
-        <div class="lead-body">
-          <div class="kicker"><b>${esc(l.category)}</b>${l.label ? `<span>${esc(l.label)}</span>` : ''}<span>আপডেট ${esc(l.updated)}</span></div>
-          <h1>${esc(l.title)}</h1>
-          <p>${esc(l.summary)}</p>
-        </div>
-      </a>`;
-  } else $('#leadStory').innerHTML = '';
+  $('#homeH1').textContent = `${S.settings.name}${S.settings.suffix}: ${S.settings.about}`;
+  $('#leadStory').innerHTML = View.lead(S.lead);
   const pub = published();
-  $('#latestList').innerHTML = pub.slice(0, 5).map((c) => `
-    <li><a href="#news-${esc(c.id)}">
-      <span><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
-      ${thumbHTML(c)}
-    </a></li>`).join('') || '<li class="muted-sm">এখনো কিছু প্রকাশ হয়নি</li>';
-  $('#mostRead').innerHTML = [...pub].sort((a, b) => (b.shares || 0) - (a.shares || 0)).slice(0, 5).map((c, i) => `
-    <li><a href="#news-${esc(c.id)}"><span class="rank num">${bn(i + 1)}</span>
-      <span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${esc(c.category)} · ${bnCount(c.shares || 0)} শেয়ার</span></span>
-    </a></li>`).join('');
-  $('#videoGrid').innerHTML = S.videos.slice(0, 6).map((v) => `
-    <a class="vcard" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.yt)}" target="_blank" rel="noopener">
-      <span class="vtile">
-        <img src="https://i.ytimg.com/vi/${encodeURIComponent(v.yt)}/mqdefault.jpg" alt="" loading="lazy" onload="this.classList.add('in')" onerror="this.remove()">
-        <span class="vplay">${icon('circle-play', 24)}</span>
-        ${v.dur ? `<span class="dur num">${esc(v.dur)}</span>` : ''}
-      </span>
-      <span class="vtitle">${esc(v.title)}</span>
-    </a>`).join('');
+  $('#latestList').innerHTML = View.latest(pub);
+  $('#mostRead').innerHTML = View.most(pub);
+  $('#videoGrid').innerHTML = View.videos(S.videos);
 }
 function renderFilters() {
   if (loading()) { $('#filters').innerHTML = SK.filters(); return; }
-  const cats = ['সব', ...new Set(published().map((c) => c.category))];
+  const cats = View.filterCats(published());
   if (!cats.includes(filter)) filter = 'সব';
-  $('#filters').innerHTML = cats.map((c) => `<button role="tab" aria-selected="${c === filter}" data-cat="${esc(c)}">${esc(c === 'সব' ? 'সব' : c)}</button>`).join('');
+  $('#filters').innerHTML = View.filters(cats, filter);
 }
 function renderCards() {
   const list = published().filter((c) => filter === 'সব' || c.category === filter);
@@ -231,58 +201,42 @@ function renderSection(slug) {
 function renderNews(id) {
   const box = $('#story');
   if (loading()) { box.innerHTML = SK.story(); return; }
-  const isLead = id === 'lead';
-  const card = isLead ? null : S.cards.find((c) => c.id === id && c.status === 'published');
-  const l = S.lead;
-  if (!card && !(isLead && l)) {
-    box.innerHTML = `<div class="empty">সংবাদটি পাওয়া যায়নি। <a href="#home">প্রচ্ছদে ফিরুন</a></div>`;
-    return;
-  }
-  const d = isLead
-    ? { cat: l.category, title: l.title, by: l.author, when: 'আপডেট ' + l.updated, img: safeImg(l.image), body: l.body, lede: l.summary }
-    : { cat: card.category, title: card.headline, by: card.tagline, when: bnDate(card.date), img: safeImg(card.image), body: card.body, lede: '' };
-  const slug = slugOf(d.cat);
-  const related = published().filter((c) => c.id !== id && (isLead || c.category === d.cat)).slice(0, 4);
-  const more = related.length ? related : published().filter((c) => c.id !== id).slice(0, 4);
-  const body = [...(d.lede ? [`<p class="lede">${esc(d.lede)}</p>`] : []), ...paras(d.body).map((p) => `<p>${esc(p)}</p>`)].join('');
-  box.innerHTML = `
-    <nav class="crumbs"><a href="#home">প্রচ্ছদ</a><span aria-hidden="true">/</span>${slug ? `<a href="#section-${slug}">${esc(d.cat)}</a>` : `<span>${esc(d.cat)}</span>`}</nav>
-    <div class="story-grid story">
-      <article ${card ? `data-id="${esc(card.id)}"` : ''}>
-        <h1>${esc(d.title)}</h1>
-        <div class="byline">
-          ${d.by ? `<span>${esc(d.by)}</span>` : ''}<span class="num">${esc(d.when)}</span>
-          ${card ? `<span class="num">${bnCount(card.shares || 0)} শেয়ার</span>` : ''}
-          <span class="actions"><button class="btn btn-ghost btn-sm" data-copy-title>${icon('copy', 16)}শিরোনাম কপি</button></span>
-        </div>
-        ${d.img ? `<figure><img src="${esc(d.img)}" alt="" ${IMG_IN}></figure>` : ''}
-        <div class="story-body">${body || '<p class="story-note">এই সংবাদের বিস্তারিত শিগগিরই যোগ হবে।</p>'}</div>
-      </article>
-      <aside class="story-side">
-        ${card ? `<div class="side-card" data-id="${esc(card.id)}">
-          <div class="col-head"><h2>ফটোকার্ড</h2></div>
-          <canvas></canvas>
-          ${Live.canDownload() ? `<button class="btn" data-dl>${icon('download', 16)}PNG ডাউনলোড</button>` : ''}
-        </div>` : ''}
-        <div>
-          <div class="col-head"><h2>${related.length && !isLead ? 'এই বিভাগের আরও' : 'আরও পড়ুন'}</h2></div>
-          <ol class="rel-list">${more.map((c) => `<li><a href="#news-${esc(c.id)}"><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span></a></li>`).join('')}</ol>
-        </div>
-      </aside>
-    </div>`;
-  if (card) drawCard($('.side-card canvas', box), card);
+  const d = id && View.story(S, id);
+  if (!d) { box.innerHTML = View.notFound(); return; }
+  // সার্ভারের পাঠানো তালিকায় সংবাদের বিস্তারিত থাকে না, তখন পুরো ডেটা আনি
+  if (d.card && d.card.body === undefined && !Live.ensureFull()) { box.innerHTML = SK.story(); return; }
+  box.innerHTML = View.storyHTML(d, Live.canDownload());
+  bindStory(box, d);
+}
+function bindStory(box, d) {
+  if (d.card) drawCard($('.side-card canvas', box), d.card);
   $('[data-copy-title]', box).onclick = (e) => copyText(d.title, e.currentTarget);
-  document.title = `${d.title} · ${S.settings.name}${S.settings.suffix}`;
 }
 
 function sitePage() {
-  const h = route();
-  if (h.startsWith('news-')) return ['news', h.slice(5)];
-  if (h.startsWith('section-')) return ['section', h.slice(8)];
-  return ['home', h];
+  const p = location.pathname.replace(/\/+$/, '') || '/';
+  let m;
+  if (p === '/') return ['home'];
+  if ((m = /^\/news\/([^/]+)$/.exec(p))) return ['news', decodeURIComponent(m[1])];
+  if ((m = /^\/section\/([a-z]+)$/.exec(p))) return SECTIONS[m[1]] ? ['section', m[1]] : ['news', null];
+  return ['news', null]; // অচেনা ঠিকানা: পাওয়া যায়নি
 }
+// সার্ভার যে পাতা বানিয়ে পাঠিয়েছে সেটা আবার আঁকি না, শুধু ক্যানভাস আঁকা আর বোতাম জোড়া
+let hydrating = !!window.__NC_DATA__;
 function siteRender() {
   const [page, arg] = sitePage();
+  if (!loading()) setMeta(View.meta(S, page, arg));
+  if (hydrating) {
+    hydrating = false;
+    catArrows(true);
+    document.querySelectorAll('#site .pc').forEach((el) => {
+      const card = S.cards.find((c) => c.id === el.dataset.id);
+      if (card) drawCard(el.querySelector('canvas'), card);
+    });
+    const d = page === 'news' && arg && View.story(S, arg);
+    if (d && !$('#story').hidden) bindStory($('#story'), d);
+    return;
+  }
   siteChrome(page, arg);
   $('#pageHome').hidden = page !== 'home';
   $('#pageSection').hidden = page !== 'section';
@@ -749,31 +703,63 @@ function adminRender(name) {
 }
 
 /* ================= রাউটার ================= */
-const route = () => location.hash.slice(1);
-const isAdmin = () => route() === 'admin' || route().startsWith('admin-');
-function go() {
+// সাইট: /, /section/<slug>, /news/<id>। অ্যাডমিন: /admin, ভেতরের পাতা হ্যাশে (/admin#admin-cards)
+// পুরোনো হ্যাশ লিংক (/#news-c1, /#section-sports, /#admin) নতুন ঠিকানায় যায়
+(() => {
+  const h = location.hash.slice(1);
+  if (location.pathname !== '/') return;
+  if (h.startsWith('news-') || h.startsWith('section-')) hydrating = false; // সার্ভার প্রচ্ছদ পাঠিয়েছে, দেখাতে হবে অন্য পাতা
+  if (h === 'admin' || h.startsWith('admin-')) location.replace('/admin#' + h);
+  else if (h.startsWith('news-')) history.replaceState(null, '', View.path.news(h.slice(5)));
+  else if (h.startsWith('section-')) history.replaceState(null, '', View.path.section(h.slice(8)));
+  else if (h === 'home') history.replaceState(null, '', '/');
+})();
+const isAdmin = () => /^\/admin\/?$/.test(location.pathname);
+const route = () => (isAdmin() ? location.hash.slice(1) || 'admin' : location.hash.slice(1));
+const ANCHORS = ['cards', 'video', 'most-read', 'lead'];
+function go(scroll = true) {
+  S = Live.state();
   const adm = isAdmin();
   $('#site').hidden = adm;
   $('#shell').hidden = !adm;
   editorOpen = false;
   chrome();
-  if (adm) { adminRender(route()); $('#side').classList.remove('open'); window.scrollTo(0, 0); return; }
+  if (adm) { document.title = `অ্যাডমিন · ${S.settings.name}${S.settings.suffix}`; Live.ensureFull(); adminRender(route()); $('#side').classList.remove('open'); window.scrollTo(0, 0); return; }
   siteRender();
+  if (!scroll) return;
   // প্রচ্ছদের ভেতরের অংশে গেলে সেখানে স্ক্রল, অন্য পাতায় উপরে
-  const anchor = ['cards', 'video', 'most-read', 'lead'].includes(route()) && document.getElementById(route());
+  const anchor = location.pathname === '/' && ANCHORS.includes(route()) && document.getElementById(route());
   if (anchor) requestAnimationFrame(() => anchor.scrollIntoView());
   else window.scrollTo(0, 0);
 }
-window.addEventListener('hashchange', go);
+window.addEventListener('hashchange', () => go());
+window.addEventListener('popstate', () => go());
+// সাইটের ভেতরের লিংকে পুরো পাতা লোড না করে History API দিয়ে যাই
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="/"]');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download')) return;
+  const url = new URL(a.href, location.href);
+  if (url.origin !== location.origin || /^\/(admin|api)(\/|$)/.test(url.pathname) || isAdmin()) return;
+  e.preventDefault();
+  if (url.pathname === location.pathname && url.hash) {
+    history.pushState(null, '', url.pathname + url.hash);
+    const el = document.getElementById(url.hash.slice(1));
+    if (el) el.scrollIntoView(); else go();
+    return;
+  }
+  history.pushState(null, '', url.pathname + url.hash);
+  go();
+});
 $('#logout').onclick = () => Live.signOut();
 $('#sideToggle').onclick = (e) => { e.stopPropagation(); $('#side').classList.toggle('open'); };
 document.addEventListener('click', (e) => { if (!e.target.closest('#side')) $('#side').classList.remove('open'); });
 
 paintIcons();
-go();
-let lastPerm = '';
+go(!window.__NC_DATA__);
+let lastPerm = '', first = true;
 Live.subscribe((st) => {
   S = st;
+  if (first) { first = false; return; } // go() এইমাত্র এই অবস্থাই এঁকেছে
   chrome();
   if (isAdmin()) {
     // এডিটর খোলা থাকলে লেখা হারাবে না, শুধু সংখ্যা আপডেট

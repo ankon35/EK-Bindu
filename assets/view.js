@@ -1,0 +1,171 @@
+/* সাইটের HTML টুকরো। ব্রাউজার (app.js) আর সার্ভার (api/_lib/site.js) দুই জায়গাতেই এই একই ফাংশন চলে,
+   তাই প্রথম HTML আর পরে জাভাস্ক্রিপ্টে আঁকা পাতা হুবহু এক থাকে।
+   নির্ভর করে store.js এর esc, bn, bnDate, bnCount, safeImg, FRAMES আর icons.js এর icon এর ওপর। */
+const View = (() => {
+  const SECTIONS = { national: 'জাতীয়', politics: 'রাজনীতি', economy: 'অর্থনীতি', sports: 'খেলাধুলা', international: 'আন্তর্জাতিক', entertainment: 'বিনোদন', technology: 'প্রযুক্তি', quote: 'উক্তি' };
+  const slugOf = (cat) => Object.keys(SECTIONS).find((k) => SECTIONS[k] === cat);
+  const byDate = (a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id);
+  const published = (cards) => cards.filter((c) => c.status === 'published').sort(byDate);
+  const frameOf = (c) => (FRAMES[c.frame] || FRAMES.crimson).color;
+  const paras = (t) => String(t || '').split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean);
+
+  const path = {
+    home: () => '/',
+    section: (slug) => '/section/' + slug,
+    news: (id) => '/news/' + encodeURIComponent(id),
+  };
+
+  // সাইটের নিজের ছবির মাপ আর WebP সংস্করণ (img/ ফোল্ডারে আছে)
+  const LOCAL = { bus: [810, 1080], office: [868, 600], flower: [640, 427], heritage: [512, 384], market: [512, 480], tourism: [640, 427] };
+  const localName = (src) => { const m = /^\/img\/([a-z0-9-]+)\.jpg$/.exec(src); return m && LOCAL[m[1]] ? m[1] : null; };
+  const IMG_IN = `onload="this.classList.add('in')" onerror="this.classList.add('in','bad')"`;
+  // ssr: সার্ভারের HTML এ ছবি শুরু থেকেই দেখা যায় (in), জাভাস্ক্রিপ্টের অপেক্ষা নেই
+  function pic(src, { alt = '', size = 'full', sizes = '100vw', eager = false, high = false, ssr = false } = {}) {
+    const n = localName(src);
+    const attrs = `alt="${esc(alt)}"${eager ? '' : ' loading="lazy"'}${high ? ' fetchpriority="high"' : ''} decoding="async" class="${ssr ? 'in' : ''}" ${IMG_IN}`;
+    if (!n) return `<img src="${esc(src)}" ${attrs}>`;
+    const [w, h] = LOCAL[n];
+    const set = size === 'thumb' ? `/img/${n}-200.webp 200w, /img/${n}-480.webp 480w` : `/img/${n}-480.webp 480w, /img/${n}.webp ${w}w`;
+    return `<picture><source type="image/webp" srcset="${set}" sizes="${sizes}"><img src="${src}" width="${w}" height="${h}" ${attrs}></picture>`;
+  }
+  // ক্যানভাসে আঁকার জন্য একই মাপের ছোট WebP
+  const best = (src) => { const n = localName(src); return n ? `/img/${n}.webp` : src; };
+  const imgMeta = (src) => { const n = localName(src); return n ? { w: LOCAL[n][0], h: LOCAL[n][1] } : null; };
+
+  function thumb(c, ssr) {
+    const img = safeImg(c.image);
+    if (img) return `<span class="thumb">${pic(img, { size: 'thumb', sizes: '88px', ssr })}</span>`;
+    const quote = c.category === 'উক্তি' || /^[“"]/.test(c.headline || '');
+    const ink = c.frame === 'amber' ? '#1a1206' : '#fff';
+    return `<span class="thumb text${quote ? '' : ' cat'}" style="background:${frameOf(c)};color:${ink}">${quote ? '“' : esc(c.category)}</span>`;
+  }
+
+  function card(c, canDl) {
+    return `
+    <article class="pc" data-id="${esc(c.id)}">
+      <a class="pc-img" href="${path.news(c.id)}"><span class="sr-only">${esc(c.headline)}</span><canvas aria-hidden="true"></canvas></a>
+      <div class="pc-foot">
+        <span class="shares num">${bnCount(c.shares || 0)} শেয়ার</span>
+        <button class="btn btn-ghost btn-sm icon-btn" data-copy aria-label="শিরোনাম কপি" title="শিরোনাম কপি">${icon('copy', 16)}</button>
+        ${canDl ? `<button class="btn btn-ghost btn-sm icon-btn" data-dl aria-label="ফটোকার্ড ডাউনলোড" title="ফটোকার্ড ডাউনলোড">${icon('download', 16)}</button>` : ''}
+      </div>
+    </article>`;
+  }
+
+  function lead(l, ssr) {
+    if (!l) return '';
+    const img = safeImg(l.image);
+    return `
+      <a class="lead-link" href="/news/lead">
+        <div class="lead-media">${img ? pic(img, { alt: l.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr }) : ''}</div>
+        <div class="lead-body">
+          <div class="kicker"><b>${esc(l.category)}</b>${l.label ? `<span>${esc(l.label)}</span>` : ''}<span>আপডেট ${esc(l.updated)}</span></div>
+          <h2 class="lead-title">${esc(l.title)}</h2>
+          <p>${esc(l.summary)}</p>
+        </div>
+      </a>`;
+  }
+
+  const latest = (pub, ssr) => pub.slice(0, 5).map((c) => `
+    <li><a href="${path.news(c.id)}">
+      <span><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
+      ${thumb(c, ssr)}
+    </a></li>`).join('') || '<li class="muted-sm">এখনো কিছু প্রকাশ হয়নি</li>';
+
+  const most = (pub) => [...pub].sort((a, b) => (b.shares || 0) - (a.shares || 0)).slice(0, 5).map((c, i) => `
+    <li><a href="${path.news(c.id)}"><span class="rank num">${bn(i + 1)}</span>
+      <span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${esc(c.category)} · ${bnCount(c.shares || 0)} শেয়ার</span></span>
+    </a></li>`).join('');
+
+  const videos = (list) => list.slice(0, 6).map((v) => `
+    <a class="vcard" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.yt)}" target="_blank" rel="noopener">
+      <span class="vtile">
+        <img src="https://i.ytimg.com/vi/${encodeURIComponent(v.yt)}/mqdefault.jpg" alt="${esc(v.title)}" width="320" height="180" loading="lazy" decoding="async" onload="this.classList.add('in')" onerror="this.remove()">
+        <span class="vplay">${icon('circle-play', 24)}</span>
+        ${v.dur ? `<span class="dur num">${esc(v.dur)}</span>` : ''}
+      </span>
+      <span class="vtitle">${esc(v.title)}</span>
+    </a>`).join('');
+
+  const filterCats = (pub) => ['সব', ...new Set(pub.map((c) => c.category))];
+  const filters = (cats, cur) => cats.map((c) => `<button role="tab" aria-selected="${c === cur}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+
+  const ticker = (items) => { const s = items.map((t) => `<span>${esc(t)}</span>`).join(''); return s + s; };
+  function catnav(page, slug) {
+    const links = [['/', 'প্রচ্ছদ', page === 'home'], ...Object.entries(SECTIONS).map(([k, v]) => [path.section(k), v, page === 'section' && slug === k]), ['/#video', 'ভিডিও', false]];
+    return links.map(([h, t, on]) => `<a href="${h}"${on ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+  }
+  const footCats = () => Object.entries(SECTIONS).map(([k, v]) => `<a href="${path.section(k)}">${v}</a>`).join('');
+  const empty = (text) => `<div class="empty">${text}</div>`;
+  const notFound = () => `<div class="empty"><h1 class="nf-title">পাতাটি পাওয়া যায়নি</h1>সংবাদটি সরানো হয়েছে বা ঠিকানা ভুল। <a href="/">প্রচ্ছদে ফিরুন</a></div>`;
+
+  // একটা সংবাদের সব তথ্য, সংবাদ পাতা আর মেটা ট্যাগ দুই জায়গায় লাগে
+  function story(st, id) {
+    const isLead = id === 'lead';
+    const card = isLead ? null : st.cards.find((c) => c.id === id && c.status === 'published');
+    const l = st.lead;
+    if (!card && !(isLead && l)) return null;
+    const d = isLead
+      ? { id, cat: l.category, title: l.title, by: l.author, when: 'আপডেট ' + l.updated, img: safeImg(l.image), body: l.body, lede: l.summary, date: null }
+      : { id, cat: card.category, title: card.headline, by: card.tagline, when: bnDate(card.date), img: safeImg(card.image), body: card.body, lede: '', date: card.date, updated: card.updated_at, card };
+    const pub = published(st.cards);
+    const related = pub.filter((c) => c.id !== id && (isLead || c.category === d.cat)).slice(0, 4);
+    d.related = related;
+    d.more = related.length ? related : pub.filter((c) => c.id !== id).slice(0, 4);
+    d.slug = slugOf(d.cat);
+    return d;
+  }
+
+  function storyHTML(d, canDl, ssr) {
+    const card = d.card;
+    const body = [...(d.lede ? [`<p class="lede">${esc(d.lede)}</p>`] : []), ...paras(d.body).map((p) => `<p>${esc(p)}</p>`)].join('');
+    return `
+    <nav class="crumbs" aria-label="অবস্থান"><a href="/">প্রচ্ছদ</a><span aria-hidden="true">/</span>${d.slug ? `<a href="${path.section(d.slug)}">${esc(d.cat)}</a>` : `<span>${esc(d.cat)}</span>`}</nav>
+    <div class="story-grid story">
+      <article ${card ? `data-id="${esc(card.id)}"` : ''}>
+        <h1>${esc(d.title)}</h1>
+        <div class="byline">
+          ${d.by ? `<span>${esc(d.by)}</span>` : ''}${d.date ? `<time class="num" datetime="${esc(d.date)}">${esc(d.when)}</time>` : `<span class="num">${esc(d.when)}</span>`}
+          ${card ? `<span class="num">${bnCount(card.shares || 0)} শেয়ার</span>` : ''}
+          <span class="actions"><button class="btn btn-ghost btn-sm" data-copy-title>${icon('copy', 16)}শিরোনাম কপি</button></span>
+        </div>
+        ${d.img ? `<figure>${pic(d.img, { alt: d.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 720px', ssr })}</figure>` : ''}
+        <div class="story-body">${body || '<p class="story-note">এই সংবাদের বিস্তারিত শিগগিরই যোগ হবে।</p>'}</div>
+      </article>
+      <aside class="story-side">
+        ${card ? `<div class="side-card" data-id="${esc(card.id)}">
+          <div class="col-head"><h2>ফটোকার্ড</h2></div>
+          <canvas aria-label="${esc(d.title)}, ফটোকার্ড" role="img"></canvas>
+          ${canDl ? `<button class="btn" data-dl>${icon('download', 16)}PNG ডাউনলোড</button>` : ''}
+        </div>` : ''}
+        <div>
+          <div class="col-head"><h2>${d.related.length && d.id !== 'lead' ? 'এই বিভাগের আরও' : 'আরও পড়ুন'}</h2></div>
+          <ol class="rel-list">${d.more.map((c) => `<li><a href="${path.news(c.id)}"><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span></a></li>`).join('')}</ol>
+        </div>
+      </aside>
+    </div>`;
+  }
+
+  // পাতার শিরোনাম, বিবরণ, ঠিকানা। সার্ভার আর ব্রাউজার একই হিসাব করে
+  const clip = (s, n = 155) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s; };
+  function meta(st, page, arg) {
+    const s = st.settings, brand = s.name + s.suffix;
+    if (page === 'home') {
+      return { title: `${brand} | ${s.about}`, path: '/',
+        description: clip(`${brand}: ${s.about}। ${Object.values(SECTIONS).slice(0, 7).join(', ')} বিভাগের সর্বশেষ সংবাদ, শেয়ার করার মতো ফটোকার্ড আর ভিডিও।`) };
+    }
+    if (page === 'section') {
+      const cat = SECTIONS[arg];
+      if (!cat) return { title: `পাতাটি পাওয়া যায়নি | ${brand}`, path: null, status: 404 };
+      const n = published(st.cards).filter((c) => c.category === cat).length;
+      return { title: `${cat} সংবাদ | ${brand}`, path: path.section(arg), noindex: n === 0, count: n,
+        description: clip(`${cat} বিভাগের সর্বশেষ সংবাদ ও ফটোকার্ড, ${brand}। এই বিভাগে এখন ${bn(n)}টি সংবাদ আছে।`) };
+    }
+    const d = arg ? story(st, arg) : null;
+    if (!d) return { title: `পাতাটি পাওয়া যায়নি | ${brand}`, path: null, status: 404 };
+    return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
+  }
+
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, latest, most, videos,
+    filterCats, filters, ticker, catnav, footCats, empty, notFound, story, storyHTML, meta };
+})();

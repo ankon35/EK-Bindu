@@ -4,9 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>নিউজকার্ড২৪</title>
-<link rel="stylesheet" href="assets/base.css">
-<link rel="stylesheet" href="assets/site.css">
-<link rel="stylesheet" href="assets/admin.css">
+<!--seo-->
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/hind-siliguri-bengali-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/tiro-bangla-bengali-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/base.css?v=__V__">
+<link rel="stylesheet" href="/assets/site.css?v=__V__">
+<link rel="stylesheet" href="/assets/admin.css?v=__V__">
 </head>
 <body>
 
@@ -14,7 +20,7 @@
 <div class="site" id="site">
   <header class="masthead">
     <div class="wrap masthead-in">
-      <a class="logo" href="#home" aria-label="প্রচ্ছদ">
+      <a class="logo" href="/">
         <span class="logo-mark" aria-hidden="true"></span>
         <span>
           <span class="logo-word"><span class="b-name"></span><b class="b-suf"></b></span>
@@ -46,6 +52,7 @@
   <main id="top">
     <!-- প্রচ্ছদ -->
     <div id="pageHome">
+      <h1 class="sr-only" id="homeH1"></h1>
       <section class="wrap section hero" id="lead">
         <article class="lead" id="leadStory"></article>
         <aside class="latest">
@@ -77,7 +84,7 @@
     <!-- বিভাগ পাতা -->
     <div id="pageSection" hidden>
       <section class="wrap section">
-        <nav class="crumbs"><a href="#home">প্রচ্ছদ</a><span aria-hidden="true">/</span><span id="secCrumb"></span></nav>
+        <nav class="crumbs" aria-label="অবস্থান"><a href="/">প্রচ্ছদ</a><span aria-hidden="true">/</span><span id="secCrumb"></span></nav>
         <div class="sec-head big">
           <h1 class="page-title" id="secTitle"></h1>
           <span class="count num" id="secCount"></span>
@@ -100,12 +107,12 @@
       </div>
       <nav class="f-col"><h3>বিভাগ</h3><div class="f-links" id="footCats"></div></nav>
       <nav class="f-col"><h3>সাইট</h3><div class="f-links">
-        <a href="#home">প্রচ্ছদ</a><a href="#cards">ফটোকার্ড</a><a href="#most-read">সবচেয়ে আলোচিত</a><a href="#video">ভিডিও</a>
+        <a href="/">প্রচ্ছদ</a><a href="/#cards">ফটোকার্ড</a><a href="/#most-read">সবচেয়ে আলোচিত</a><a href="/#video">ভিডিও</a>
       </div></nav>
     </div>
     <div class="wrap footer-bot">
       <span class="muted-sm">© <span class="num" id="year"></span> <span class="b-name"></span><span class="b-suf"></span> · সব স্বত্ব সংরক্ষিত</span>
-      <a class="muted-sm f-admin" href="#admin">অ্যাডমিন</a>
+      <a class="muted-sm f-admin" href="/admin" rel="nofollow">অ্যাডমিন</a>
     </div>
   </footer>
 </div>
@@ -132,7 +139,7 @@
     <p class="side-label">সাইট</p>
     <nav class="side-nav">
       <a href="#admin-site" data-view="admin-site"><span data-i="settings"></span>সাইট সেটিং</a>
-      <a href="#cards"><span data-i="external-link"></span>সাইট দেখুন</a>
+      <a href="/#cards"><span data-i="external-link"></span>সাইট দেখুন</a>
     </nav>
 
     <div class="side-foot">
@@ -145,7 +152,7 @@
   <main class="main">
     <header class="bar">
       <button class="btn btn-ghost icon-btn side-toggle" id="sideToggle" aria-label="মেনু"><span data-i="menu" data-s="18"></span></button>
-      <h1 class="bar-title" id="barTitle"></h1>
+      <div class="bar-title" id="barTitle" role="heading" aria-level="1"></div>
       <span class="bar-date muted-sm" id="barDate"></span>
     </header>
     <div class="view" id="view"></div>
@@ -154,10 +161,12 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="assets/icons.js"></script>
-<script src="assets/config.js"></script>
-<script src="assets/store.js"></script>
-<script src="assets/photocard.js"></script>
-<script src="assets/app.js"></script>
+<!--data-->
+<script src="/assets/icons.js?v=__V__"></script>
+<script src="/assets/config.js?v=__V__"></script>
+<script src="/assets/store.js?v=__V__"></script>
+<script src="/assets/view.js?v=__V__"></script>
+<script src="/assets/photocard.js?v=__V__"></script>
+<script src="/assets/app.js?v=__V__"></script>
 </body>
 </html>

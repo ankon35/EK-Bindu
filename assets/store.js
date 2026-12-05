@@ -115,6 +115,27 @@ const Live = (() => {
     return r;
   };
 
+  // সার্ভার থেকে আসা বা Supabase থেকে আনা সারি → সাইটের অবস্থা
+  function sbApply(raw) {
+    const l = raw.lead;
+    site = {
+      hasSettings: !!raw.settings,
+      settings: raw.settings ? { ...SEED.settings, ...raw.settings } : SEED.settings,
+      lead: l ? { category: l.category, label: l.label, title: l.title, summary: l.summary, body: l.body, image: l.image, author: l.author, updated: l.updated_label } : null,
+      ticker: raw.ticker.map((t) => t.text),
+      videos: raw.videos.map((v) => ({ yt: v.yt_id, title: v.title, dur: v.duration })),
+    };
+    cards = raw.cards;
+    error = '';
+    mode = 'supabase';
+  }
+  // বদল না হলে আবার আঁকার দরকার নেই (প্রথম HTML সার্ভার থেকে এলে ছবি ঝিলমিল করে না)
+  const pick = (o, keys) => (o ? keys.map((k) => o[k] ?? null) : null);
+  const sig = () => JSON.stringify([mode, canWrite, authUser, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location']),
+    pick(site?.lead, ['category', 'label', 'title', 'summary', 'image', 'author', 'updated']), site?.ticker, site?.videos,
+    cards.map((c) => pick(c, CARD_FIELDS.filter((k) => k !== 'body'))).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
+  let lastSig = '', wantFull = false, full = false;
+
   async function sbLoad() {
     try {
       const [st, ld, tk, vd, cd] = await Promise.all([
@@ -122,28 +143,21 @@ const Live = (() => {
         sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),
-        sb.from('cards').select(CARD_FIELDS.join(',')).order('date', { ascending: false }).limit(500),
+        sb.from('cards').select(CARD_FIELDS.join(',') + ',updated_at').order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
       ]);
       [st, ld, tk, vd, cd].forEach(sbOk);
-      const l = ld.data;
-      site = {
-        hasSettings: !!st.data,
-        settings: st.data ? { ...SEED.settings, ...st.data } : SEED.settings,
-        lead: l ? { category: l.category, label: l.label, title: l.title, summary: l.summary, body: l.body, image: l.image, author: l.author, updated: l.updated_label } : null,
-        ticker: tk.data.map((t) => t.text),
-        videos: vd.data.map((v) => ({ yt: v.yt_id, title: v.title, dur: v.duration })),
-      };
-      cards = cd.data;
-      error = '';
-      mode = 'supabase';
+      sbApply({ settings: st.data, lead: ld.data, ticker: tk.data, videos: vd.data, cards: cd.data });
+      full = true;
     } catch (e) {
+      if (boot && !full && !wantFull) return; // সার্ভারের ডেটা দিয়েই পাতা চলছে
       mode = 'error';
       error = /relation|does not exist|schema cache/i.test(e?.message || '')
         ? 'Supabase এ টেবিল পাওয়া যায়নি। supabase/schema.sql চালান'
         : 'Supabase থেকে ডেটা আনা যায়নি: ' + (e?.message || 'সংযোগ নেই');
     }
     siteReady = true;
-    emit();
+    const now = sig();
+    if (now !== lastSig || wantFull) { lastSig = now; wantFull = false; emit(); }
   }
   async function sbAuth() {
     const { data } = await sb.auth.getSession();
@@ -154,8 +168,10 @@ const Live = (() => {
       canWrite = r.data === true;
     }
   }
-  async function initSupabase(cfg) {
-    if (!window.supabase) await loadScript('assets/vendor/supabase.js');
+  let started = null;
+  const initSupabase = (cfg) => started || (started = startSupabase(cfg));
+  async function startSupabase(cfg) {
+    if (!window.supabase) await loadScript('/assets/vendor/supabase.js');
     sb = window.supabase.createClient(cfg.supabaseUrl.replace(/\/$/, ''), cfg.supabaseAnonKey);
     await sbAuth();
     await sbLoad();
@@ -171,9 +187,27 @@ const Live = (() => {
     }).subscribe();
   }
 
+  // সার্ভার পাতার সাথে ডেটা পাঠালে শুরুতেই সেটা দেখাই, Supabase পরে ধীরে লোড হয়
+  const boot = typeof window !== 'undefined' && window.__NC_DATA__;
+  if (boot) { sbApply(boot); siteReady = true; lastSig = sig(); }
+  const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 2500));
+  // যে পাতায় পুরো ডেটা লাগে (সংবাদের বিস্তারিত, অ্যাডমিন) সেখান থেকে ডাকা হয়
+  function ensureFull(need = true) {
+    if (full) return true;
+    if (need) wantFull = true;
+    const cfg = sbConfig();
+    if (cfg) initSupabase(cfg).catch(() => { mode = 'error'; error = 'Supabase চালু করা যায়নি'; emit(); });
+    return false;
+  }
+
   async function init() {
     const cfg = sbConfig();
     if (cfg) {
+      if (boot) {
+        const later = () => idle(() => ensureFull(false));
+        if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
+        return;
+      }
       try { return await initSupabase(cfg); }
       catch (e) { mode = 'error'; error = 'Supabase চালু করা যায়নি'; siteReady = true; emit(); return; }
     }
@@ -305,7 +339,7 @@ const Live = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
-  return { init, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
+  return { init, ensureFull, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
     saveSite, saveCard, deleteCard, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
@@ -327,4 +361,5 @@ function bnCount(n) {
 const bnNum = (n) => bn(n.toLocaleString('en-IN'));
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const safeImg = (u) => (typeof u === 'string' && /^(img\/|\/_blob\/|https:\/\/|data:image\/)/.test(u) ? u : '');
+// img/… সাইটের নিজের ছবি; /news/… এর মতো ভেতরের পাতা থেকেও যেন খোলে তাই সামনে /
+const safeImg = (u) => (typeof u !== 'string' ? '' : /^\/?img\//.test(u) ? '/' + u.replace(/^\//, '') : /^(\/_blob\/|https:\/\/|data:image\/)/.test(u) ? u : '');

@@ -51,7 +51,7 @@ async function renderCard(canvas, card, settings) {
   const ctx = canvas.getContext('2d');
   const frame = (FRAMES[card.frame] || FRAMES.crimson).color;
   const onFrame = card.frame === 'amber' ? '#1a1206' : '#fff';  // হলুদের উপর গাঢ় লেখা
-  const [img] = await Promise.all([loadImage(safeImg(card.image)), cardFonts()]);
+  const [img] = await Promise.all([loadImage(typeof View !== 'undefined' ? View.best(safeImg(card.image)) : safeImg(card.image)), cardFonts()]);
 
   const SIDE = 24;          // বাম পাশের রঙিন ফ্রেম
   const PHOTO_H = 620;

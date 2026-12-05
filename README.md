@@ -6,10 +6,15 @@
 
 | ঠিকানা | পাতা |
 | --- | --- |
-| `index.html` | প্রচ্ছদ |
-| `#section-national`, `#section-economy` … | বিভাগের পাতা |
-| `#news-<id>`, `#news-lead` | সংবাদের পাতা |
-| `#admin` | অ্যাডমিন প্যানেল (ফটোকার্ড, টিকার, প্রধান সংবাদ, ভিডিও, সাইট সেটিং) |
+| `/` | প্রচ্ছদ |
+| `/section/national`, `/section/economy` … | বিভাগের পাতা |
+| `/news/<id>`, `/news/lead` | সংবাদের পাতা |
+| `/admin` | অ্যাডমিন প্যানেল (ফটোকার্ড, টিকার, প্রধান সংবাদ, ভিডিও, সাইট সেটিং) |
+| `/sitemap.xml`, `/robots.txt` | সার্চ ইঞ্জিনের জন্য |
+
+পুরোনো হ্যাশ লিংক (`/#news-c1`, `/#section-sports`, `/#admin`) নিজে থেকেই নতুন ঠিকানায় চলে যায়।
+
+সাইটের পাতাগুলো সার্ভারে বানানো হয় (`api/render.js`): Supabase থেকে ডেটা এনে পুরো লেখা, শিরোনাম, বিবরণ, canonical, Open Graph আর JSON-LD সহ HTML পাঠায়। ব্রাউজার সেই HTML এর ওপরেই চলে, আবার আঁকে না। বিস্তারিত `SEO_REPORT.md` এ।
 
 ## Supabase সেটআপ
 
@@ -18,7 +23,7 @@
 ১. **টেবিল বানানো।** Supabase ড্যাশবোর্ড → SQL Editor এ প্রথমে `supabase/schema.sql`, তারপর `supabase/seed.sql` চালান। দুটোই একাধিকবার চালানো যায়; seed আগের ডেটা মোছে না।
    (Ek-Bindu প্রজেক্টে এই দুটো আগেই চালানো হয়েছে।)
 
-২. **অ্যাডমিন পাসওয়ার্ড।** `schema.sql` নিজেই অ্যাডমিন বানায়। অ্যাডমিন প্যানেলে (`#admin`) শুধু পাসওয়ার্ড লাগে, শুরুর পাসওয়ার্ড **`admin`**।
+২. **অ্যাডমিন পাসওয়ার্ড।** `schema.sql` নিজেই অ্যাডমিন বানায়। অ্যাডমিন প্যানেলে (`/admin`) শুধু পাসওয়ার্ড লাগে, শুরুর পাসওয়ার্ড **`admin`**।
    প্রথমবার ঢুকেই **সাইট সেটিং → অ্যাডমিন পাসওয়ার্ড** থেকে বদলে নিন, কারণ `admin` সবাই আন্দাজ করতে পারে।
 
    - পাসওয়ার্ড ডেটাবেসে (Supabase এর `auth.users`) bcrypt হ্যাশ হয়ে থাকে, সাধারণ লেখা হিসেবে কোথাও থাকে না।
@@ -44,17 +49,20 @@
 ## চালানো
 
 ```
-python3 -m http.server 8000
+SUPABASE_URL=https://xxxx.supabase.co SUPABASE_ANON_KEY=… node scripts/build-config.mjs
+SUPABASE_URL=https://xxxx.supabase.co SUPABASE_ANON_KEY=… node scripts/dev-server.mjs
 ```
 
-তারপর `http://localhost:8000` আর অ্যাডমিনের জন্য `http://localhost:8000/#admin` (পাসওয়ার্ড দিয়ে ঢুকুন)।
+তারপর `http://localhost:3000` আর অ্যাডমিনের জন্য `http://localhost:3000/admin` (পাসওয়ার্ড দিয়ে ঢুকুন)। `scripts/dev-server.mjs` Vercel এর মতোই ঠিকানা সাজায় আর `api/` এর ফাংশন চালায়। কোনো প্যাকেজ ইনস্টল লাগে না।
+
+Supabase ছাড়া শুধু ডেমো দেখতে চাইলে `python3 -m http.server 8000` চালিয়ে `http://localhost:8000/#home` খুলুন (তখন সার্ভারে বানানো পাতা বা সাইটম্যাপ থাকে না)।
 
 ## হোস্টিং
 
 `assets/config.js` গিটে নেই, তাই হোস্টে এটা বানাতে হবে:
 
-- **Netlify / Vercel / Cloudflare Pages:** Environment variables এ `SUPABASE_URL` আর `SUPABASE_ANON_KEY` দিন, build command দিন `node scripts/build-config.mjs`, publish directory `.`।
-- **GitHub Pages:** বিল্ড ধাপ নেই, তাই লোকালি `assets/config.js` বানিয়ে ডিপ্লয় ব্রাঞ্চে কমিট করতে হবে। anon key পাবলিক হওয়ার জন্যই বানানো, ডেটা সুরক্ষিত থাকে Row Level Security দিয়ে।
+- **Vercel (এখন যেখানে চলছে):** `vercel.json` এ সব ঠিক করা আছে। Environment variables এ `SUPABASE_URL`, `SUPABASE_ANON_KEY` আর `SITE_URL` (যেমন `https://ek-bindu-six.vercel.app`, নিজের ডোমেইন হলে সেটা) দিন। `SITE_URL` দিয়েই canonical, সাইটম্যাপ আর robots.txt এর ঠিকানা হয়।
+- **অন্য হোস্ট (Netlify, Cloudflare Pages, GitHub Pages):** এগুলোতে `api/` ফাংশন চলবে না, তখন সাইট আগের মতো শুধু ব্রাউজারে চলে আর SEO এর সুবিধাগুলো থাকে না। anon key পাবলিক হওয়ার জন্যই বানানো, ডেটা সুরক্ষিত থাকে Row Level Security দিয়ে।
 
 ## ডেটা কোথায় থাকে
 
@@ -65,20 +73,26 @@ python3 -m http.server 8000
 ## ফাইল
 
 ```
-index.html            সাইট আর অ্যাডমিন, দুটোর মার্কআপ
+index.html            সাইট আর অ্যাডমিন, দুটোর মার্কআপ (সার্ভার এটাকেই টেমপ্লেট হিসেবে ভরে)
+api/render.js         সার্ভারে পাতা বানায় (প্রচ্ছদ, বিভাগ, সংবাদ, অ্যাডমিন, ৪০৪)
+api/sitemap.js        /sitemap.xml
+api/_lib/site.js      Supabase থেকে ডেটা, মেটা ট্যাগ, JSON-LD, টেমপ্লেট ভরাট
+assets/view.js        সাইটের HTML টুকরো, সার্ভার আর ব্রাউজার দুটোই এটা চালায়
 assets/app.js         পাতাগুলোর রেন্ডার, রাউটার, অ্যাডমিনের সব ভিউ
 assets/store.js       ডেমো কনটেন্ট আর ডেটা লেয়ার (Supabase, localStorage)
 assets/vendor/        supabase-js
 supabase/schema.sql   টেবিল, RLS, স্টোরেজ, Realtime
 supabase/seed.sql     ডেমো কনটেন্ট
-scripts/build-config.mjs  .env থেকে assets/config.js বানায়
+scripts/build-config.mjs  .env থেকে assets/config.js বানায়, Vercel এ dist/ তৈরি করে
+scripts/dev-server.mjs    লোকাল সার্ভার, Vercel এর মতো ঠিকানা
+robots.txt            সার্চ ইঞ্জিনের নিয়ম (বিল্ডের সময় সাইটম্যাপের ঠিকানা বসে)
 assets/photocard.js   ১০৮০ × ১০৮০ ফটোকার্ডের নকশা (canvas)
 assets/base.css       রং, ফন্ট, বাটন
 assets/site.css       পাবলিক সাইটের স্টাইল
 assets/admin.css      অ্যাডমিনের স্টাইল
 assets/icons.js       আইকন
 assets/fonts/         Hind Siliguri, Tiro Bangla
-img/                  ডেমো ছবি
+img/                  ডেমো ছবি, প্রতিটার WebP (পুরো, -480, -200), লোগো আর শেয়ারের ছবি
 ```
 
 ফটোকার্ডের টেমপ্লেট বদলাতে শুধু `assets/photocard.js` এর `renderCard` ফাংশন বদলালেই হবে।

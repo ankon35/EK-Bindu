@@ -58,3 +58,10 @@ img, canvas { display: block; max-width: 100%; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .dot.live { box-shadow: 0 0 0 3px rgba(216, 30, 68, .22); }
+
+/* টোস্ট: সাইট আর অ্যাডমিন দুই জায়গায় লাগে */
+.toast { position: fixed; right: 24px; bottom: 24px; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,.35); animation: rise2 .3s var(--ease); }
+.toast .i { color: #1b8f5a; }
+.toast a { padding: 4px 10px; border-radius: 6px; background: rgba(11,13,20,.08); }
+@keyframes rise2 { from { opacity: 0; transform: translateY(8px); } }
+.toast[hidden] { display: none; }
