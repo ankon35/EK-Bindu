@@ -1,8 +1,9 @@
 // .env থেকে assets/config.js বানায়, যাতে ব্রাউজার Supabase এর ঠিকানা আর anon key পায়।
-// চালান: node scripts/build-config.mjs
+// চালান: node scripts/build-config.mjs          (লোকাল: assets/config.js)
+//        node scripts/build-config.mjs dist     (হোস্টিং: শুধু সাইটের ফাইল dist/ এ কপি করে)
 // anon key ব্রাউজারে যাওয়ার জন্যই বানানো; ডেটা সুরক্ষিত থাকে supabase/schema.sql এর Row Level Security দিয়ে।
 // service_role key কখনো এখানে দেবেন না।
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync, cpSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -36,5 +37,12 @@ if (payload.role === 'service_role') {
 }
 
 const out = `// এই ফাইল scripts/build-config.mjs বানায়, হাতে বদলাবেন না\nwindow.NEWSCARD_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseAnonKey: key }, null, 2)};\n`;
-writeFileSync(join(root, 'assets', 'config.js'), out);
-console.log('assets/config.js বানানো হয়েছে →', url);
+const outDir = process.argv[2] ? join(root, process.argv[2]) : root;
+if (outDir !== root) {
+  // শুধু ওয়েবসাইটের ফাইল; .env, supabase/, scripts/ বাইরে থাকে
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  for (const f of ['index.html', 'assets', 'img']) cpSync(join(root, f), join(outDir, f), { recursive: true });
+}
+writeFileSync(join(outDir, 'assets', 'config.js'), out);
+console.log(join(outDir, 'assets', 'config.js').replace(root + '/', ''), 'বানানো হয়েছে →', url);
