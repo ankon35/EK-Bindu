@@ -2,7 +2,7 @@
 
 Date: 5 December 2026
 Site: https://ek-bindu-six.vercel.app (Vercel project `ek-bindu`, data in Supabase project `Ek-Bindu`)
-Commit: `claude/newscard-portal` branch. See "Deployment status" at the end for what is live.
+Live on production (see section 7).
 
 All numbers below come from tools I ran. Nothing here is a ranking or indexing promise: Google decides both.
 
@@ -241,6 +241,9 @@ I don't have access to your Search Console account and have not submitted anythi
 
 ## 7. Deployment status
 
-- The work is on branch `claude/newscard-portal` and its Vercel preview deployment. That preview is where the section 3 Vercel checks ran.
+- Live on production since 5 December 2026: commit `1f325cd` on `main`, deployed by Vercel to https://ek-bindu-six.vercel.app.
 - `SITE_URL=https://ek-bindu-six.vercel.app` is set on Vercel (production).
-- Production (`main`) gets the change once the branch is merged into `main`.
+- Checked on production after the deploy:
+  - `/robots.txt` 200, with the absolute sitemap URL
+  - `/section/national` 200: full card list, an `<h1>`, the correct canonical, `BreadcrumbList`, and no `noindex` header
+  - `/news/zzz` 404 with `noindex`
