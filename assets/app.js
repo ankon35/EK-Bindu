@@ -56,17 +56,43 @@ function siteChrome(page, slug) {
   $('#brandAbout').textContent = s.about;
   $('#footAbout').textContent = s.about;
   $('#year').textContent = bn(new Date().getFullYear());
-  const items = S.ticker.map((t) => `<span>${esc(t)}</span>`).join('');
-  $('#ticker').innerHTML = items + items;
+  $('#top').setAttribute('aria-busy', String(loading()));
+  $('#ticker').classList.toggle('is-sk', loading());
+  if (loading()) $('#ticker').innerHTML = skl(46) + skl(30);
+  else {
+    const items = S.ticker.map((t) => `<span>${esc(t)}</span>`).join('');
+    $('#ticker').innerHTML = items + items;
+  }
   const links = [['home', 'প্রচ্ছদ'], ...Object.entries(SECTIONS).map(([k, v]) => ['section-' + k, v]), ['video', 'ভিডিও']];
   const cur = page === 'section' ? 'section-' + slug : page === 'home' ? 'home' : '';
   $('#catnav').innerHTML = links.map(([h, t]) => `<a href="#${h}" ${h === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('');
   $('#footCats').innerHTML = Object.entries(SECTIONS).map(([k, v]) => `<a href="#section-${k}">${v}</a>`).join('');
 }
 
+/* স্কেলেটন: ডেটা আসার আগে আসল লেআউটের মাপে ধূসর ব্লক */
+const loading = () => S.mode === 'loading';
+const skl = (w, cls = 'sk-line') => `<span class="sk ${cls}" style="width:${w}%"></span>`;
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const SK = {
+  lead: () => `<div class="lead-link" aria-hidden="true"><div class="lead-media sk"></div>
+    <div class="lead-body sk-stack">${skl(28)}${skl(96, 'sk-title')}${skl(64, 'sk-title')}${skl(100)}${skl(82)}</div></div>`,
+  latest: () => times(5, (i) => `<li aria-hidden="true"><a><span class="sk-stack">${skl(22)}${skl(100)}${skl([70, 85, 60, 78, 66][i])}</span><span class="thumb sk"></span></a></li>`),
+  most: () => times(5, (i) => `<li aria-hidden="true"><a><span class="sk sk-rank"></span><span class="sk-stack">${skl(100)}${skl([62, 74, 55, 80, 68][i])}</span></a></li>`),
+  videos: () => times(3, (i) => `<div class="vcard" aria-hidden="true"><span class="vtile sk"></span><span class="sk-stack sk-vt">${skl(94)}${skl([58, 72, 50][i])}</span></div>`),
+  cards: (n) => times(n, () => `<div class="pc" aria-hidden="true"><span class="pc-img sk"></span><div class="pc-foot">${skl(28)}</div></div>`),
+  filters: () => times(4, (i) => `<span class="sk sk-pill" style="width:${[40, 64, 72, 56][i]}px"></span>`),
+  story: () => `<div aria-hidden="true"><div class="crumbs">${skl(14)}</div><div class="story-grid story"><div>
+      <div class="sk-stack sk-h1">${skl(98, 'sk-h')}${skl(72, 'sk-h')}</div>
+      <div class="sk-stack sk-by">${skl(36)}</div>
+      <figure><span class="sk sk-fig"></span></figure>
+      <div class="story-body sk-stack sk-body">${skl(100)}${skl(96)}${skl(88)}${skl(100)}${skl(92)}${skl(60)}</div></div>
+      <aside class="story-side"><div><div class="col-head">${skl(40, 'sk-line')}</div><span class="sk sk-square"></span></div></aside></div></div>`,
+};
+
+const IMG_IN = `onload="this.classList.add('in')" onerror="this.classList.add('in','bad')"`;
 function thumbHTML(c) {
   const img = safeImg(c.image);
-  if (img) return `<span class="thumb"><img src="${esc(img)}" alt="" loading="lazy"></span>`;
+  if (img) return `<span class="thumb"><img src="${esc(img)}" alt="" loading="lazy" ${IMG_IN}></span>`;
   const quote = c.category === 'উক্তি' || /^[“"]/.test(c.headline || '');
   const ink = c.frame === 'amber' ? '#1a1206' : '#fff';
   return `<span class="thumb text${quote ? '' : ' cat'}" style="background:${frameOf(c)};color:${ink}">${quote ? '“' : esc(c.category)}</span>`;
@@ -83,13 +109,19 @@ function cardHTML(c) {
       </div>
     </article>`;
 }
+// ছবি লোড হয়ে ক্যানভাসে আঁকা শেষ না হওয়া পর্যন্ত ঝিলমিল
+function drawCard(canvas, card) {
+  const box = canvas.parentElement;
+  box.classList.add('sk');
+  Promise.resolve(renderCard(canvas, card, S.settings)).finally(() => box.classList.remove('sk'));
+}
 function fillGrid(grid, list, emptyText) {
-  if (S.mode === 'loading') { grid.innerHTML = '<div class="empty">লোড হচ্ছে…</div>'; return; }
+  if (loading()) { grid.innerHTML = SK.cards(grid.id === 'cardGrid' ? 8 : 4); return; }
   if (!list.length) { grid.innerHTML = `<div class="empty">${S.mode === 'error' ? esc(S.error || 'ডেটা আনা যায়নি') : S.mode === 'slow' ? 'ডেটা এখনো পৌঁছায়নি, একটু পরে দেখুন' : emptyText}</div>`; return; }
   grid.innerHTML = list.map(cardHTML).join('');
   grid.querySelectorAll('.pc').forEach((el) => {
     const card = S.cards.find((c) => c.id === el.dataset.id);
-    renderCard(el.querySelector('canvas'), card, S.settings);
+    drawCard(el.querySelector('canvas'), card);
   });
 }
 // কপি আর ডাউনলোড, সব গ্রিডে একই হ্যান্ডলার
@@ -107,12 +139,19 @@ $('#site').addEventListener('click', (e) => {
 function renderHome() {
   renderFilters();
   renderCards();
+  if (loading()) {
+    $('#leadStory').innerHTML = SK.lead();
+    $('#latestList').innerHTML = SK.latest();
+    $('#mostRead').innerHTML = SK.most();
+    $('#videoGrid').innerHTML = SK.videos();
+    return;
+  }
   const l = S.lead;
   if (l) {
     const img = safeImg(l.image);
     $('#leadStory').innerHTML = `
       <a class="lead-link" href="#news-lead">
-        <div class="lead-media">${img ? `<img src="${esc(img)}" alt="">` : ''}</div>
+        <div class="lead-media">${img ? `<img src="${esc(img)}" alt="" ${IMG_IN}>` : ''}</div>
         <div class="lead-body">
           <div class="kicker"><b>${esc(l.category)}</b>${l.label ? `<span>${esc(l.label)}</span>` : ''}<span>আপডেট ${esc(l.updated)}</span></div>
           <h1>${esc(l.title)}</h1>
@@ -133,7 +172,7 @@ function renderHome() {
   $('#videoGrid').innerHTML = S.videos.slice(0, 6).map((v) => `
     <a class="vcard" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.yt)}" target="_blank" rel="noopener">
       <span class="vtile">
-        <img src="https://i.ytimg.com/vi/${encodeURIComponent(v.yt)}/mqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
+        <img src="https://i.ytimg.com/vi/${encodeURIComponent(v.yt)}/mqdefault.jpg" alt="" loading="lazy" onload="this.classList.add('in')" onerror="this.remove()">
         <span class="vplay">${icon('circle-play', 24)}</span>
         ${v.dur ? `<span class="dur num">${esc(v.dur)}</span>` : ''}
       </span>
@@ -141,6 +180,7 @@ function renderHome() {
     </a>`).join('');
 }
 function renderFilters() {
+  if (loading()) { $('#filters').innerHTML = SK.filters(); return; }
   const cats = ['সব', ...new Set(published().map((c) => c.category))];
   if (!cats.includes(filter)) filter = 'সব';
   $('#filters').innerHTML = cats.map((c) => `<button role="tab" aria-selected="${c === filter}" data-cat="${esc(c)}">${esc(c === 'সব' ? 'সব' : c)}</button>`).join('');
@@ -170,7 +210,7 @@ function renderSection(slug) {
 /* সংবাদ পাতা */
 function renderNews(id) {
   const box = $('#story');
-  if (S.mode === 'loading') { box.innerHTML = '<div class="empty">লোড হচ্ছে…</div>'; return; }
+  if (loading()) { box.innerHTML = SK.story(); return; }
   const isLead = id === 'lead';
   const card = isLead ? null : S.cards.find((c) => c.id === id && c.status === 'published');
   const l = S.lead;
@@ -195,7 +235,7 @@ function renderNews(id) {
           ${card ? `<span class="num">${bnCount(card.shares || 0)} শেয়ার</span>` : ''}
           <span class="actions"><button class="btn btn-ghost btn-sm" data-copy-title>${icon('copy', 16)}শিরোনাম কপি</button></span>
         </div>
-        ${d.img ? `<figure><img src="${esc(d.img)}" alt=""></figure>` : ''}
+        ${d.img ? `<figure><img src="${esc(d.img)}" alt="" ${IMG_IN}></figure>` : ''}
         <div class="story-body">${body || '<p class="story-note">এই সংবাদের বিস্তারিত শিগগিরই যোগ হবে।</p>'}</div>
       </article>
       <aside class="story-side">
@@ -210,7 +250,7 @@ function renderNews(id) {
         </div>
       </aside>
     </div>`;
-  if (card) renderCard($('.side-card canvas', box), card, S.settings);
+  if (card) drawCard($('.side-card canvas', box), card);
   $('[data-copy-title]', box).onclick = (e) => copyText(d.title, e.currentTarget);
   document.title = `${d.title} · ${S.settings.name}${S.settings.suffix}`;
 }
