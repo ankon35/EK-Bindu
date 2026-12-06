@@ -101,6 +101,8 @@ const View = (() => {
 
   // ফুটার: ঠিকানা আর ফেসবুক পেজ
   const footAddr = (s) => (s.location ? `${icon('map-pin', 16)}<span>${esc(s.location)}</span>` : '');
+  const credits = (s) => [['সম্পাদক', s.editor], ['মালিকানা', s.owners]].filter(([, v]) => v)
+    .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
   const okUrl = (u) => /^https:\/\/[^\s"'<>]+$/i.test(u || '');
   const socialList = (s) => (Array.isArray(s.socials) ? s.socials : []).filter((x) => x && x.name && okUrl(x.url)).slice(0, 12);
   // সার্ভারের ঘরে URL নেই, তাই সাধারণ মিল দিয়ে
@@ -230,6 +232,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, heroMore, footAddr, socialList, socials, latest, most, videos,
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, heroMore, footAddr, credits, socialList, socials, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, meta };
 })();

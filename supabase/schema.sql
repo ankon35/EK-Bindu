@@ -44,6 +44,10 @@ alter table public.settings add constraint settings_ads_slots_check check (jsonb
 alter table public.settings add column if not exists socials jsonb not null default '[]'::jsonb;
 alter table public.settings drop constraint if exists settings_socials_check;
 alter table public.settings add constraint settings_socials_check check (jsonb_typeof(socials) = 'array' and jsonb_array_length(socials) <= 12);
+-- ফুটারে সম্পাদক আর মালিকানা
+alter table public.settings
+  add column if not exists editor text not null default '',
+  add column if not exists owners text not null default '';
 
 -- ---------- প্রধান সংবাদ (একটাই সারি) ----------
 create table if not exists public.lead_story (

@@ -156,6 +156,11 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 .site .f-about { margin: 16px 0 0; max-width: 26em; font-size: 15px; line-height: 1.7; color: var(--text-2); }
 .site .f-addr { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; max-width: 26em; font-style: normal; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .site .f-addr .i { flex: none; margin-top: 3px; color: var(--accent-ink); }
+.site .f-credits { display: grid; gap: 10px; margin: 20px 0 0; padding-top: 18px; border-top: 1px solid var(--line); max-width: 26em; }
+.site .f-credits:empty { display: none; }
+.site .f-credits div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.site .f-credits dt { font-size: 13px; color: var(--muted); }
+.site .f-credits dd { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--text); }
 .site .f-sub { margin: 4px 0 16px; font-size: 14px; color: var(--muted); }
 .site .f-pages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .site .f-page { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); transition: border-color .15s var(--ease), background-color .15s var(--ease); }

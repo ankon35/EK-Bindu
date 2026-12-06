@@ -70,6 +70,7 @@ function siteChrome(page, slug) {
   $('#brandAbout').textContent = s.about;
   $('#footAbout').textContent = s.about;
   $('#footLoc').innerHTML = View.footAddr(s);
+  $('#footCredits').innerHTML = View.credits(s);
   $('#footSocial').innerHTML = View.socials(s);
   $('#footSocialBox').hidden = !View.socialList(s).length;
   $('#year').textContent = bn(new Date().getFullYear());
@@ -614,6 +615,10 @@ function vSite() {
       <div class="field"><label for="su">ওয়েবসাইট <span class="hint">ফটোকার্ডের নিচে বসে</span></label><input class="input" id="su" name="url" value="${esc(s.url)}"></div>
       <div class="field"><label for="sl">অবস্থান</label><input class="input" id="sl" name="location" value="${esc(s.location)}"></div>
     </div>
+    <div class="row2">
+      <div class="field"><label for="sed">সম্পাদক <span class="hint">ফুটারে দেখায়</span></label><input class="input" id="sed" name="editor" value="${esc(s.editor || '')}"></div>
+      <div class="field"><label for="sow">মালিকানা <span class="hint">ফুটারে দেখায়</span></label><input class="input" id="sow" name="owners" value="${esc(s.owners || '')}"></div>
+    </div>
     <fieldset class="ads-set">
       <legend>গুগল অ্যাডসেন্স</legend>
       <p class="hint">পাবলিশার আইডি না দিলে সাইটে শুধু খালি "বিজ্ঞাপনের জায়গা" দেখায়। আইডি দিলে যে জায়গার স্লট আইডি আছে সেখানে বিজ্ঞাপন বসে, বাকি জায়গা লুকিয়ে যায়।</p>
@@ -643,7 +648,7 @@ function vSite() {
     e.preventDefault();
     const el = e.target.elements;
     const settings = {};
-    ['name', 'suffix', 'about', 'url', 'location'].forEach((k) => (settings[k] = el[k].value.trim()));
+    ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners'].forEach((k) => (settings[k] = el[k].value.trim()));
     let client = el.ads_client.value.trim().replace(/\s+/g, '');
     if (/^pub-\d+$/.test(client)) client = 'ca-' + client;
     if (client && !/^ca-pub-\d{10,20}$/.test(client)) { toast('পাবলিশার আইডি ঠিক নেই, ca-pub- দিয়ে শুরু হয়ে শুধু সংখ্যা থাকবে'); el.ads_client.focus(); return; }
