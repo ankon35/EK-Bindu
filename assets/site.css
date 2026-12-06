@@ -146,7 +146,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 .site .byline .actions { margin-left: auto; display: flex; gap: 4px; }
 .site .story figure { margin: 24px 0 0; }
 .site .story figure img { width: 100%; border-radius: 12px; aspect-ratio: 16 / 9; object-fit: cover; background: var(--raised); }
-.site .story-body { margin-top: 28px; max-width: 40em; }
+.site .story-body { margin-top: 28px; }
 .site .story-body p { margin: 0 0 20px; font-size: 18px; line-height: 1.85; color: #d9dce4; }
 .site .story-body .lede { font-size: 20px; color: var(--text); }
 .site .story-note { padding: 16px 20px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); color: var(--text-2); font-size: 15px; }
