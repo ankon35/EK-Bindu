@@ -182,6 +182,16 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 .site .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .site .story-side { position: static; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .site .footer-top { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+/* এক কলামে ফুটার: নাম, ঠিকানা আর সম্পাদক মাঝখানে */
+.site .f-brand { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.site .f-about, .site .f-addr, .site .f-credits { margin-left: auto; margin-right: auto; }
+.site .f-addr { justify-content: center; }
+.site .f-credits { width: 100%; max-width: 32em; }
+.site .f-credits div { grid-template-columns: none; display: block; }
+.site .f-credits dt { display: inline; }
+.site .f-credits dt::after { content: ': '; }
+.site .f-credits dd { display: inline; }
+.site .f-social > h2, .site .f-sub { text-align: center; }
 
 }
 @media (max-width: 760px) {.site .wrap { padding-left: 16px; padding-right: 16px; }
