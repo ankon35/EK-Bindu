@@ -29,6 +29,10 @@
         </span>
       </a>
       <div class="mast-meta">
+        <form class="m-search" id="searchForm" action="/search" method="get" role="search">
+          <input type="search" name="q" id="searchQ" placeholder="সংবাদ খুঁজুন" aria-label="সংবাদ খুঁজুন" maxlength="100" autocomplete="off" enterkeyhint="search">
+          <button type="submit" aria-label="খুঁজুন"><span data-i="search"></span></button>
+        </form>
         <span id="today"></span>
       </div>
     </div>

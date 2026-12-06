@@ -13,6 +13,7 @@
     { "source": "/section/:slug", "destination": "/api/render?route=section&arg=:slug" },
     { "source": "/news/:id", "destination": "/api/render?route=news&arg=:id" },
     { "source": "/admin", "destination": "/api/render?route=admin" },
+    { "source": "/search", "destination": "/api/render?route=search" },
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/ads.txt", "destination": "/api/ads" },
     { "source": "/((?!api/).*)", "destination": "/api/render?route=404" }

@@ -16,8 +16,9 @@ export default async function handler(req, res) {
   if (route === 'admin') {
     return send(res, 200, shell({ title: 'অ্যাডমিন' }), { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'public, max-age=0, s-maxage=3600' });
   }
-  const page = route === 'section' || route === 'news' ? route : route === 'home' ? 'home' : 'news';
-  const id = route === 'home' || route === 'section' || route === 'news' ? arg : null; // অচেনা ঠিকানা → পাওয়া যায়নি
+  const page = route === 'section' || route === 'news' || route === 'search' ? route : route === 'home' ? 'home' : 'news';
+  const id = route === 'search' ? (url.searchParams.get('q') || '').slice(0, 100)
+    : route === 'home' || route === 'section' || route === 'news' ? arg : null; // অচেনা ঠিকানা → পাওয়া যায়নি
   let raw;
   try {
     raw = await loadData();

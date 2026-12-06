@@ -146,9 +146,10 @@ export function renderPage({ raw, page, arg, base }) {
   h = fill(h, 'ticker', View.ticker(st.ticker, View.published(st.cards)));
   h = h.replace('<main id="top">', '<main id="top" aria-busy="false">');
   // পাতায় একটাই h1 থাকে: লুকানো বিভাগ-পাতার শিরোনাম অন্য পাতায় সাধারণ heading
-  if (pageKind !== 'section') h = h.replace('<h1 class="page-title" id="secTitle"></h1>', '<div class="page-title" id="secTitle" role="heading" aria-level="1"></div>');
+  const listPage = pageKind === 'section' || pageKind === 'search';
+  if (!listPage) h = h.replace('<h1 class="page-title" id="secTitle"></h1>', '<div class="page-title" id="secTitle" role="heading" aria-level="1"></div>');
   h = hidden(h, 'pageHome', pageKind !== 'home');
-  h = hidden(h, 'pageSection', pageKind !== 'section');
+  h = hidden(h, 'pageSection', !listPage);
   h = hidden(h, 'pageNews', pageKind !== 'news');
 
   let jsonld = [], og = { type: 'website', site: brand, image: base + '/img/og-default.jpg', w: 1200, h: 630 }, preloadImg = '';
@@ -172,6 +173,14 @@ export function renderPage({ raw, page, arg, base }) {
       { '@context': 'https://schema.org', '@type': 'WebSite', '@id': base + '/#website', name: brand, url: base + '/', inLanguage: 'bn', description: s.about, publisher: { '@id': base + '/#org' } },
       { '@context': 'https://schema.org', ...org },
     ];
+  } else if (page === 'search') {
+    const list = View.search(pub, m.q);
+    h = h.replace('id="searchQ"', `id="searchQ" value="${esc(m.q)}"`);
+    h = fill(h, 'secCrumb', 'খোঁজ');
+    h = fill(h, 'secTitle', m.q ? `“${esc(m.q)}” খোঁজার ফল` : 'সংবাদ খুঁজুন');
+    h = fill(h, 'secCount', m.q ? bn(list.length) + 'টি সংবাদ' : '');
+    h = fill(h, 'secGrid', m.q ? list.map((c) => View.card(c, true)).join('') || View.empty('এই শব্দে কোনো সংবাদ পাওয়া যায়নি') : View.empty('উপরের বক্সে কিছু লিখে খুঁজুন'));
+    jsonld = [];
   } else if (page === 'section') {
     const cat = View.SECTIONS[arg];
     const list = pub.filter((c) => c.category === cat);

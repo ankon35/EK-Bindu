@@ -212,6 +212,14 @@ const View = (() => {
     </div>`;
   }
 
+  // খোঁজ: শিরোনাম, উপশিরোনাম আর বিভাগে সব শব্দ মিললে
+  const words = (q) => String(q || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 100).split(' ').filter(Boolean);
+  function search(pub, q) {
+    const w = words(q);
+    if (!w.length) return [];
+    return pub.filter((c) => { const t = [c.headline, c.tagline, c.category].join(' ').toLowerCase(); return w.every((x) => t.includes(x)); });
+  }
+
   // পাতার শিরোনাম, বিবরণ, ঠিকানা। সার্ভার আর ব্রাউজার একই হিসাব করে
   const clip = (s, n = 155) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s; };
   function meta(st, page, arg) {
@@ -219,6 +227,11 @@ const View = (() => {
     if (page === 'home') {
       return { title: `${brand} | ${s.about}`, path: '/',
         description: clip(`${brand}: ${s.about}। ব্রেকিং নিউজ, সর্বশেষ সংবাদ, শেয়ার করার মতো ফটোকার্ড আর ভিডিও।`) };
+    }
+    if (page === 'search') {
+      const q = words(arg).join(' ');
+      return { title: q ? `“${q}” খোঁজার ফল | ${brand}` : `সংবাদ খুঁজুন | ${brand}`, path: '/search', noindex: true, q,
+        count: search(published(st.cards), q).length, description: clip(`${brand} এ সংবাদ খুঁজুন।`) };
     }
     if (page === 'section') {
       const cat = SECTIONS[arg];
@@ -233,5 +246,5 @@ const View = (() => {
   }
 
   return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, heroMore, footAddr, credits, socialList, socials, latest, most, videos,
-    ticker, empty, notFound, story, storyHTML, meta };
+    ticker, empty, notFound, story, storyHTML, search, meta };
 })();

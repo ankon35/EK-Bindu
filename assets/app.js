@@ -205,6 +205,41 @@ function renderSection(slug) {
   fillGrid($('#secGrid'), list, 'এই বিভাগে এখনো কোনো সংবাদ প্রকাশ হয়নি');
 }
 
+/* খোঁজ */
+function renderSearch(raw) {
+  const q = View.meta(S, 'search', raw).q;
+  if (document.activeElement !== $('#searchQ')) $('#searchQ').value = q;
+  $('#secCrumb').textContent = 'খোঁজ';
+  $('#secTitle').textContent = q ? `“${q}” খোঁজার ফল` : 'সংবাদ খুঁজুন';
+  const list = View.search(published(), q);
+  $('#secCount').textContent = q && !loading() ? bn(list.length) + 'টি সংবাদ' : '';
+  if (!q) { $('#secGrid').innerHTML = '<div class="empty">উপরের বক্সে কিছু লিখে খুঁজুন</div>'; return; }
+  fillGrid($('#secGrid'), list, 'এই শব্দে কোনো সংবাদ পাওয়া যায়নি');
+}
+// ফোনে প্রথম চাপে বক্স খোলে, তারপর খোঁজে
+const phone = matchMedia('(max-width: 760px)');
+$('#searchForm button').addEventListener('click', (e) => {
+  if (!phone.matches || $('#searchForm').classList.contains('open')) return;
+  e.preventDefault();
+  $('#searchForm').classList.add('open');
+  $('#searchQ').focus();
+});
+$('#searchForm').addEventListener('focusout', (e) => {
+  if (!$('#searchForm').contains(e.relatedTarget) && !$('#searchQ').value.trim()) $('#searchForm').classList.remove('open');
+});
+$('#searchForm').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { $('#searchQ').value = ''; $('#searchForm').classList.remove('open'); $('#searchForm button').focus(); }
+});
+$('#searchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = $('#searchQ').value.replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!q) { $('#searchQ').focus(); return; }
+  history.pushState(null, '', '/search?q=' + encodeURIComponent(q));
+  go();
+  $('#searchQ').blur();
+  $('#searchForm').classList.remove('open');
+});
+
 /* সংবাদ পাতা */
 function renderNews(id) {
   const box = $('#story');
@@ -227,6 +262,7 @@ function sitePage() {
   if (p === '/') return ['home'];
   if ((m = /^\/news\/([^/]+)$/.exec(p))) return ['news', decodeURIComponent(m[1])];
   if ((m = /^\/section\/([a-z]+)$/.exec(p))) return SECTIONS[m[1]] ? ['section', m[1]] : ['news', null];
+  if (p === '/search') return ['search', new URLSearchParams(location.search).get('q') || ''];
   return ['news', null]; // অচেনা ঠিকানা: পাওয়া যায়নি
 }
 // সার্ভার যে পাতা বানিয়ে পাঠিয়েছে সেটা আবার আঁকি না, শুধু ক্যানভাস আঁকা আর বোতাম জোড়া
@@ -253,10 +289,11 @@ function siteRender() {
   }
   siteChrome(page, arg);
   $('#pageHome').hidden = page !== 'home';
-  $('#pageSection').hidden = page !== 'section';
+  $('#pageSection').hidden = page !== 'section' && page !== 'search';
   $('#pageNews').hidden = page !== 'news';
   if (page === 'home') renderHome();
   if (page === 'section') renderSection(arg);
+  if (page === 'search') renderSearch(arg);
   if (page === 'news') renderNews(arg);
   startAds();
 }
@@ -802,7 +839,7 @@ document.addEventListener('click', (e) => {
     if (el) el.scrollIntoView(); else go();
     return;
   }
-  history.pushState(null, '', url.pathname + url.hash);
+  history.pushState(null, '', url.pathname + url.search + url.hash);
   go();
 });
 $('#logout').onclick = () => Live.signOut();

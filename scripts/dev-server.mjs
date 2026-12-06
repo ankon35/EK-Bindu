@@ -43,6 +43,7 @@ createServer(async (req, res) => {
   else if ((m = /^\/section\/([^/]+)$/.exec(p))) q = 'route=section&arg=' + encodeURIComponent(m[1]);
   else if ((m = /^\/news\/([^/]+)$/.exec(p))) q = 'route=news&arg=' + encodeURIComponent(m[1]);
   else if (p === '/admin') q = 'route=admin';
+  else if (p === '/search') q = 'route=search&q=' + encodeURIComponent(url.searchParams.get('q') || '');
   else if (p === '/sitemap.xml') { req.url = '/api/sitemap'; return sitemap(req, res); }
   else if (p === '/ads.txt') { req.url = '/api/ads'; return adsTxt(req, res); }
   else q = 'route=404';
