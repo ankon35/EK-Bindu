@@ -67,6 +67,7 @@ function siteChrome(page, slug) {
   const s = S.settings;
   $('#today').textContent = bnDate(null, true);
   $('#brandAbout').textContent = s.about;
+  $('#headSocial').innerHTML = View.headSocial(s);
   $('#footAbout').textContent = s.about;
   $('#footLoc').innerHTML = View.footAddr(s);
   $('#footCredits').innerHTML = View.credits(s);
@@ -205,6 +206,22 @@ function renderSection(slug) {
   fillGrid($('#secGrid'), list, 'এই বিভাগে এখনো কোনো সংবাদ প্রকাশ হয়নি');
 }
 
+/* সর্বশেষ কলাম ব্রেকিং অংশের সমান লম্বা: যতগুলো পুরো আঁটে ততগুলো দেখাই */
+const wide = matchMedia('(min-width: 761px)');
+function fitLatest() {
+  const list = $('#latestList');
+  const items = [...list.children];
+  items.forEach((li) => (li.hidden = false));
+  if (!wide.matches || $('#pageHome').hidden) return;
+  for (let i = items.length - 1; i >= 3 && list.scrollHeight > list.clientHeight + 1; i--) items[i].hidden = true;
+}
+let fitQueued = 0;
+const fitSoon = () => { cancelAnimationFrame(fitQueued); fitQueued = requestAnimationFrame(fitLatest); };
+addEventListener('resize', fitSoon);
+addEventListener('load', fitSoon);
+document.fonts?.ready.then(fitSoon);
+document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.hero-main')) fitSoon(); }, true);
+
 /* খোঁজ */
 function renderSearch(raw) {
   const q = View.meta(S, 'search', raw).q;
@@ -285,6 +302,7 @@ function siteRender() {
     const d = page === 'news' && arg && View.story(S, arg);
     if (d && !$('#story').hidden) bindStory($('#story'), d);
     startAds();
+    fitLatest();
     return;
   }
   siteChrome(page, arg);
@@ -296,6 +314,7 @@ function siteRender() {
   if (page === 'search') renderSearch(arg);
   if (page === 'news') renderNews(arg);
   startAds();
+  fitLatest();
 }
 
 /* ================= অ্যাডমিন ================= */
@@ -662,6 +681,12 @@ function vSite() {
       </div>
     </fieldset>
     <fieldset class="ads-set">
+      <legend>ন্যাভবারের আইকন</legend>
+      <p class="hint">সার্চ বারের নিচের তিনটা আইকন। লিংক না দিলে আইকন দেখায় কিন্তু চাপা যায় না। লিংক https:// দিয়ে শুরু হবে।</p>
+      ${[['facebook', 'ফেসবুক', 'https://www.facebook.com/…'], ['tiktok', 'টিকটক', 'https://www.tiktok.com/@…'], ['youtube', 'ইউটিউব', 'https://www.youtube.com/@…']].map(([k, label, ph]) => `
+      <div class="field"><label for="lk-${k}">${label}</label><input class="input" id="lk-${k}" name="link_${k}" value="${esc((s.links || {})[k] || '')}" placeholder="${ph}" inputmode="url" autocomplete="off" spellcheck="false"></div>`).join('')}
+    </fieldset>
+    <fieldset class="ads-set">
       <legend>ফেসবুক পেজ</legend>
       <p class="hint">ফুটারে দেখায়। খালি রাখা সারি বাদ যায়। লিংক https:// দিয়ে শুরু হবে।</p>
       ${(() => { const list = Array.isArray(s.socials) ? s.socials : []; return Array.from({ length: Math.max(6, list.length) }, (_, i) => list[i] || { name: '', url: '' }); })().map((x, i) => `
@@ -689,6 +714,12 @@ function vSite() {
     settings.ads_client = client;
     settings.ads_slots = {};
     settings.socials = [];
+    settings.links = {};
+    for (const k of ['facebook', 'tiktok', 'youtube']) {
+      const v = el['link_' + k].value.trim();
+      if (v && !/^https:\/\/[^\s"'<>]+$/i.test(v)) { toast('লিংক https:// দিয়ে শুরু হবে'); el['link_' + k].focus(); return; }
+      settings.links[k] = v;
+    }
     const names = [...e.target.querySelectorAll('[data-soc-name]')], urls = [...e.target.querySelectorAll('[data-soc-url]')];
     for (let i = 0; i < names.length; i++) {
       const name = names[i].value.trim(), url = urls[i].value.trim();

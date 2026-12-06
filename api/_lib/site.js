@@ -37,7 +37,7 @@ export async function loadData() {
   if (!SB_URL || !SB_KEY) throw new Error('SUPABASE_URL / SUPABASE_ANON_KEY নেই');
   if (memo && Date.now() - memo.at < 15000) return memo.data;
   const [settings, lead, ticker, videos, cards] = await Promise.all([
-    sbGet('settings?select=name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials&id=eq.1'),
+    sbGet('settings?select=name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links&id=eq.1'),
     sbGet('lead_story?select=*&id=eq.1'),
     sbGet('ticker_items?select=text&order=position'),
     sbGet('videos?select=yt_id,title,duration&order=position'),
@@ -137,6 +137,7 @@ export function renderPage({ raw, page, arg, base }) {
     .replaceAll('<span class="b-suf"></span>', `<span class="b-suf">${esc(s.suffix)}</span>`);
   h = fill(h, 'today', esc(bnDate(null, true)));
   h = fill(h, 'brandAbout', esc(s.about));
+  h = fill(h, 'headSocial', View.headSocial(s));
   h = fill(h, 'footAbout', esc(s.about));
   h = fill(h, 'footLoc', View.footAddr(s));
   h = fill(h, 'footCredits', View.credits(s));

@@ -15,6 +15,7 @@ const SEED = {
     about: 'ফটোকার্ড, প্রধান সংবাদ আর ভিডিও, এক জায়গায়',
     url: 'newscard24.com', location: 'House 254 & 255, Grihoshoili Mizan Tower, Road No. 9, Dhaka 1212',
     editor: 'মোহাম্মদ সেলিম সরকার', owners: 'মীর হাবিবুর রহমান ও মোহাম্মদ ফিরোজউদ্দিন সরকার',
+    links: { facebook: 'https://www.facebook.com/EkbinduNews', tiktok: '', youtube: '' },
     ads_client: '', ads_slots: {},
     socials: [
       { name: 'Ekbindu News', url: 'https://www.facebook.com/EkbinduNews' },
@@ -51,6 +52,9 @@ const SEED = {
     { id: 'c7', status: 'published', category: 'খেলাধুলা', frame: 'teal', breaking: false,
       headline: 'জাতীয় স্কুল ক্রিকেটের ফাইনাল আজ, মুখোমুখি রাজশাহী ও সিলেট',
       tagline: 'খেলা শুরু দুপুর ২টায়', image: '', date: '2026-12-05', shares: 2100, body: "জাতীয় স্কুল ক্রিকেট টুর্নামেন্টের ফাইনালে আজ মুখোমুখি হচ্ছে রাজশাহী ও সিলেট বিভাগ। খেলা শুরু হবে দুপুর দুইটায়।\n\nদুই দলই গ্রুপ পর্বে অপরাজিত থেকে ফাইনালে উঠেছে। চ্যাম্পিয়ন দলের পাঁচজন খেলোয়াড় বয়সভিত্তিক জাতীয় দলের ক্যাম্পে ডাক পাবেন।" },
+    { id: 'c8', status: 'published', category: 'প্রযুক্তি', frame: 'cobalt', breaking: false,
+      headline: 'দেশের ৬৪ জেলায় চালু হলো বিনামূল্যে ফ্রিল্যান্সিং প্রশিক্ষণ, প্রথম ধাপে ১০ হাজার তরুণ',
+      tagline: 'তথ্যপ্রযুক্তি বিভাগ', image: 'img/office.jpg', date: '2026-12-04', shares: 1800, body: "তরুণদের অনলাইনে আয়ের পথ খুলে দিতে দেশের ৬৪ জেলায় একযোগে বিনামূল্যে ফ্রিল্যান্সিং প্রশিক্ষণ শুরু হয়েছে। প্রথম ধাপে ১০ হাজার তরুণ-তরুণী তিন মাসের এই প্রশিক্ষণ পাবেন।\n\nপ্রশিক্ষণে গ্রাফিক ডিজাইন, ওয়েব ডেভেলপমেন্ট ও ডিজিটাল মার্কেটিং শেখানো হবে। প্রতিটি জেলা শহরের তথ্যপ্রযুক্তি কেন্দ্রে সপ্তাহে চার দিন ক্লাস হবে।\n\nআয়োজকরা জানিয়েছেন, প্রশিক্ষণ শেষে সেরা অংশগ্রহণকারীদের দেশি প্রতিষ্ঠানে শিক্ষানবিশ হিসেবে কাজের সুযোগ দেওয়া হবে।" },
   ],
   lead: {
     category: 'অর্থনীতি', label: 'বিশেষ প্রতিবেদন',
@@ -139,7 +143,7 @@ const Live = (() => {
   }
   // বদল না হলে আবার আঁকার দরকার নেই (প্রথম HTML সার্ভার থেকে এলে ছবি ঝিলমিল করে না)
   const pick = (o, keys) => (o ? keys.map((k) => o[k] ?? null) : null);
-  const sig = () => JSON.stringify([mode, canWrite, authUser, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners', 'ads_client', 'ads_slots', 'socials']),
+  const sig = () => JSON.stringify([mode, canWrite, authUser, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners', 'ads_client', 'ads_slots', 'socials', 'links']),
     pick(site?.lead, ['category', 'label', 'title', 'summary', 'image', 'author', 'updated']), site?.ticker, site?.videos,
     cards.map((c) => pick(c, CARD_FIELDS.filter((k) => k !== 'body'))).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
   let lastSig = '', wantFull = false, full = false;
@@ -147,7 +151,7 @@ const Live = (() => {
   async function sbLoad() {
     try {
       const [st, ld, tk, vd, cd] = await Promise.all([
-        sb.from('settings').select('name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials').eq('id', 1).maybeSingle(),
+        sb.from('settings').select('name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links').eq('id', 1).maybeSingle(),
         sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),

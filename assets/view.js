@@ -113,6 +113,21 @@ const View = (() => {
     if (host !== 'facebook.com') return host;
     return !path || path === '/profile.php' ? 'ফেসবুক পেজ' : 'fb.com' + path;
   }
+  // ন্যাভবারের আইকন। লিংক না থাকলে আইকন দেখায়, চাপা যায় না
+  const BRANDS = {
+    facebook: ['ফেসবুক', 'M14 8.5V6.8c0-.8.5-1 1-1h2V2.2h-2.8C11.1 2.2 10 4.5 10 6.6v1.9H7.5V12H10v9.8h4V12h2.8l.4-3.5H14z'],
+    tiktok: ['টিকটক', 'M12.53.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z'],
+    youtube: ['ইউটিউব', 'M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81zM9.55 15.57V8.43L15.82 12l-6.27 3.57z'],
+  };
+  function headSocial(s) {
+    const L = s.links && typeof s.links === 'object' ? s.links : {};
+    return Object.entries(BRANDS).map(([k, [name, d]]) => {
+      const svg = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
+      return okUrl(L[k])
+        ? `<a class="m-ic m-${k}" href="${esc(L[k])}" target="_blank" rel="noopener" aria-label="${name}" title="${name}">${svg}</a>`
+        : `<span class="m-ic m-${k} is-off" role="img" aria-label="${name}" title="${name}">${svg}</span>`;
+    }).join('');
+  }
   const socials = (s) => socialList(s).map((x) => `
         <li><a class="f-page" href="${esc(x.url)}" target="_blank" rel="noopener">
           <span class="f-fb">${icon(/facebook\.com/i.test(x.url) ? 'facebook' : 'link', 18)}</span>
@@ -120,7 +135,7 @@ const View = (() => {
           <span class="f-go">${icon('arrow-right', 16)}</span>
         </a></li>`).join('');
 
-  const latest = (pub, ssr, skip) => pub.filter((c) => c.id !== skip).slice(0, 7).map((c) => `
+  const latest = (pub, ssr, skip) => pub.filter((c) => c.id !== skip).slice(0, 10).map((c) => `
     <li><a href="${path.news(c.id)}">
       <span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
       ${thumb(c, ssr)}
@@ -245,6 +260,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, heroMore, footAddr, credits, socialList, socials, latest, most, videos,
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, heroMore, footAddr, credits, socialList, socials, headSocial, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();
