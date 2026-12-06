@@ -171,6 +171,7 @@ function renderHome() {
   if (loading()) {
     $('#leadStory').innerHTML = SK.lead();
     $('#latestList').innerHTML = SK.latest();
+    $('#heroMore').innerHTML = '';
     $('#mostRead').innerHTML = SK.most();
     $('#videoGrid').innerHTML = SK.videos();
     return;
@@ -181,6 +182,7 @@ function renderHome() {
   $('#leadStory').innerHTML = top ? View.hero(top) : View.lead(S.lead);
   drawHero(top);
   $('#latestList').innerHTML = View.latest(pub, false, top && top.id);
+  $('#heroMore').innerHTML = View.heroMore(pub, top && top.id);
   $('#mostRead').innerHTML = View.most(pub);
   $('#videoGrid').innerHTML = View.videos(S.videos);
 }

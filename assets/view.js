@@ -118,11 +118,20 @@ const View = (() => {
           <span class="f-go">${icon('arrow-right', 16)}</span>
         </a></li>`).join('');
 
-  const latest = (pub, ssr, skip) => pub.filter((c) => c.id !== skip).slice(0, 5).map((c) => `
+  const latest = (pub, ssr, skip) => pub.filter((c) => c.id !== skip).slice(0, 7).map((c) => `
     <li><a href="${path.news(c.id)}">
       <span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
       ${thumb(c, ssr)}
     </a></li>`).join('') || '<li class="muted-sm">এখনো কিছু প্রকাশ হয়নি</li>';
+
+  // ব্রেকিং নিউজের নিচের ফাঁকা জায়গায়: সবচেয়ে বেশি শেয়ার হওয়া কয়েকটা, বড় খবরটা বাদে
+  function heroMore(pub, skip, ssr) {
+    const list = [...pub].filter((c) => c.id !== skip).sort((a, b) => (b.shares || 0) - (a.shares || 0)).slice(0, 4);
+    if (!list.length) return '';
+    return `<div class="col-head"><h2>আলোচিত সংবাদ</h2></div>
+      <ol class="hm-list">${list.map((c) => `
+        <li><a href="${path.news(c.id)}">${thumb(c, ssr)}<span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnCount(c.shares || 0)} শেয়ার</span></span></a></li>`).join('')}</ol>`;
+  }
 
   const most = (pub) => [...pub].sort((a, b) => (b.shares || 0) - (a.shares || 0)).slice(0, 5).map((c, i) => `
     <li><a href="${path.news(c.id)}"><span class="rank num">${bn(i + 1)}</span>
@@ -221,6 +230,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, footAddr, socialList, socials, latest, most, videos,
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, heroMore, footAddr, socialList, socials, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, meta };
 })();

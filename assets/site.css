@@ -44,6 +44,14 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 /* প্রচ্ছদের প্রধান অংশ */
 .site .hero { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 40px; align-items: start; }
 .site .lead-link { display: block; }
+.site .hero-main { min-width: 0; }
+.site .hero-more:not(:empty) { margin-top: 36px; }
+.site .hm-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.site .hm-list li { border-bottom: 1px solid var(--line); }
+.site .hm-list a { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; padding: 14px 0; }
+.site .hm-list .thumb { width: 72px; height: 72px; }
+.site .hm-list .l-head { -webkit-line-clamp: 2; }
+.site .hm-list a:hover .l-head { color: #fff; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; }
 .site .lead-media { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--raised); }
 .site .lead-media img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s var(--ease); }
 .site .lead-link:hover .lead-media img { transform: scale(1.015); }
@@ -172,6 +180,8 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 
 }
 @media (max-width: 760px) {.site .wrap { padding-left: 16px; padding-right: 16px; }
+.site .hero-more { display: none; } /* ফোনে নিচেই পুরো আলোচিত তালিকা আছে */
+.site .latest-list li:nth-child(n+6) { display: none; } /* ফোনে সর্বশেষ ৫টাই */
 .site .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; }
 .site .latest-list a { grid-template-columns: 1fr 88px; gap: 16px; padding: 14px 0; }
 .site .latest-list .thumb { width: 88px; height: 88px; }

@@ -160,6 +160,7 @@ export function renderPage({ raw, page, arg, base }) {
     const top = View.heroCard(pub);
     h = fill(h, 'leadStory', top ? View.hero(top, true) : View.lead(st.lead, true));
     h = fill(h, 'latestList', View.latest(pub, true, top && top.id));
+    h = fill(h, 'heroMore', View.heroMore(pub, top && top.id, true));
     h = fill(h, 'mostRead', View.most(pub));
     h = fill(h, 'videoGrid', View.videos(st.videos));
     h = fill(h, 'adTop', View.ad('top', s));
