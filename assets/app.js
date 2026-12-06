@@ -419,19 +419,19 @@ function vDashboard() {
 function cardTable(list) {
   if (!list.length) return `<div class="panel-b muted-sm">এখনো কোনো ফটোকার্ড নেই</div>`;
   const w = S.canWrite;
-  return `<table class="tbl"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th>অবস্থা</th><th></th></tr></thead><tbody>
+  return `<div class="tbl-scroll"><table class="tbl"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th>অবস্থা</th><th></th></tr></thead><tbody>
     ${list.map((c) => `<tr data-id="${esc(c.id)}">
       <td class="c-th"><canvas class="thumb" data-card="${esc(c.id)}"></canvas></td>
       <td class="c-h"><div class="h">${esc(c.headline)}</div></td>
       <td class="hide-sm"><span class="cat"><i style="background:${(FRAMES[c.frame] || FRAMES.crimson).color}"></i>${esc(c.category)}</span></td>
-      <td class="hide-sm muted-sm num">${bnDate(c.date)}</td>
+      <td class="hide-sm muted-sm num c-date">${bnDate(c.date)}</td>
       <td class="c-st"><span class="status ${c.status === 'published' ? 'pub' : 'draft'}">${c.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}</span></td>
       <td class="c-act"><div class="row-act">${w ? `
         <button class="btn btn-ghost btn-sm" data-toggle>${c.status === 'published' ? 'সরিয়ে নিন' : 'পাবলিশ'}</button>
         <a class="btn btn-ghost btn-sm icon-btn" href="#admin-edit" data-edit="${esc(c.id)}" aria-label="সম্পাদনা">${icon('pencil', 16)}</a>
         <button class="btn btn-ghost btn-sm icon-btn" data-del aria-label="মুছুন">${icon('trash-2', 16)}</button>` : ''}
       </div></td></tr>`).join('')}
-  </tbody></table>`;
+  </tbody></table></div>`;
 }
 function drawThumbs() {
   view.querySelectorAll('canvas[data-card]').forEach((cv) => {
