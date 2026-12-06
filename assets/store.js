@@ -16,7 +16,7 @@ const SEED = {
     url: 'newscard24.com', location: 'House 254 & 255, Grihoshoili Mizan Tower, Road No. 9, Dhaka 1212',
     editor: 'মোহাম্মদ সেলিম সরকার', owners: 'মীর হাবিবুর রহমান ও মোহাম্মদ ফিরোজউদ্দিন সরকার',
     links: { facebook: 'https://www.facebook.com/EkbinduNews', tiktok: '', youtube: '' },
-    ads_client: '', ads_slots: {},
+    ads_client: '', ads_slots: {}, logo: '',
     socials: [
       { name: 'Ekbindu News', url: 'https://www.facebook.com/EkbinduNews' },
       { name: 'MMH International 24 Update', url: 'https://www.facebook.com/mmhinternational24update' },
@@ -143,7 +143,7 @@ const Live = (() => {
   }
   // বদল না হলে আবার আঁকার দরকার নেই (প্রথম HTML সার্ভার থেকে এলে ছবি ঝিলমিল করে না)
   const pick = (o, keys) => (o ? keys.map((k) => o[k] ?? null) : null);
-  const sig = () => JSON.stringify([mode, canWrite, authUser, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners', 'ads_client', 'ads_slots', 'socials', 'links']),
+  const sig = () => JSON.stringify([mode, canWrite, authUser, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners', 'ads_client', 'ads_slots', 'socials', 'links', 'logo']),
     pick(site?.lead, ['category', 'label', 'title', 'summary', 'image', 'author', 'updated']), site?.ticker, site?.videos,
     cards.map((c) => pick(c, CARD_FIELDS.filter((k) => k !== 'body'))).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
   let lastSig = '', wantFull = false, full = false;
@@ -151,7 +151,7 @@ const Live = (() => {
   async function sbLoad() {
     try {
       const [st, ld, tk, vd, cd] = await Promise.all([
-        sb.from('settings').select('name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links').eq('id', 1).maybeSingle(),
+        sb.from('settings').select('name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links,logo').eq('id', 1).maybeSingle(),
         sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),
@@ -394,11 +394,12 @@ const Live = (() => {
   }
 
   /* ছবি: Supabase স্টোরেজ, আর্টিফ্যাক্টের ফাইল স্টোর, নাহলে ডেটা URL */
-  async function uploadImage(dataURL) {
+  async function uploadImage(dataURL, { folder = 'cards' } = {}) {
     const blob = await (await fetch(dataURL)).blob();
     if (mode === 'supabase') {
-      const path = `cards/${new Date().toISOString().slice(0, 10)}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.jpg`;
-      sbOk(await sb.storage.from('images').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }));
+      const png = blob.type === 'image/png';
+      const path = `${folder}/${new Date().toISOString().slice(0, 10)}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${png ? 'png' : 'jpg'}`;
+      sbOk(await sb.storage.from('images').upload(path, blob, { contentType: png ? 'image/png' : 'image/jpeg', cacheControl: '31536000' }));
       return sb.storage.from('images').getPublicUrl(path).data.publicUrl;
     }
     if (!assets) return dataURL;

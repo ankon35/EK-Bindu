@@ -63,8 +63,24 @@ function tickerSpeed() {
 }
 document.fonts?.ready.then(tickerSpeed); // বাংলা ফন্ট এলে লেখা চওড়া হয়, তাই আবার মাপি
 
+// লোগো আর ট্যাবের আইকন: অ্যাডমিন থেকে আপলোড করা থাকলে সেটা, না হলে সাইটের নিজের
+function applyBrand() {
+  const u = View.logoSrc(S.settings);
+  document.querySelectorAll('.logo-mark, .brand-mark').forEach((im) => {
+    if (!im.dataset.def) im.dataset.def = u && im.getAttribute('src') === u ? '/img/logo-mark.webp' : im.getAttribute('src');
+    const want = u || im.dataset.def;
+    if (im.getAttribute('src') !== want) im.setAttribute('src', want);
+  });
+  document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]').forEach((l) => {
+    if (!l.dataset.def) l.dataset.def = u && l.getAttribute('href') === u ? (l.rel === 'apple-touch-icon' ? '/apple-touch-icon.png' : '/img/icon-192.png') : l.getAttribute('href');
+    const want = u || l.dataset.def;
+    if (l.getAttribute('href') !== want) l.setAttribute('href', want);
+  });
+}
+
 function siteChrome(page, slug) {
   const s = S.settings;
+  applyBrand();
   $('#today').textContent = bnDate(null, true);
   $('#brandAbout').textContent = s.about;
   $('#headSocial').innerHTML = View.headSocial(s);
@@ -361,6 +377,21 @@ function fileToDataURL(file, max = 1400) {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
       res(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = rej;
+    img.src = URL.createObjectURL(file);
+  });
+}
+// লোগো: মাঝখান থেকে বর্গাকার কেটে ৫১২ পিক্সেলের PNG (স্বচ্ছ অংশ থাকলে থাকে)
+function logoToDataURL(file, size = 512) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height), out = Math.min(size, side);
+      const c = document.createElement('canvas'); c.width = c.height = out;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
+      URL.revokeObjectURL(img.src);
+      res(c.toDataURL('image/png'));
     };
     img.onerror = rej;
     img.src = URL.createObjectURL(file);
@@ -703,6 +734,15 @@ function vSite() {
       <div class="field"><label for="sed">সম্পাদক <span class="hint">ফুটারে দেখায়</span></label><input class="input" id="sed" name="editor" value="${esc(s.editor || '')}"></div>
       <div class="field"><label for="sow">মালিকানা <span class="hint">ফুটারে দেখায়</span></label><input class="input" id="sow" name="owners" value="${esc(s.owners || '')}"></div>
     </div>
+    <fieldset class="ads-set" id="logoSet">
+      <legend>লোগো</legend>
+      <p class="hint">হেডার, ফুটার, অ্যাডমিন আর ব্রাউজার ট্যাবের আইকনে বসে। বর্গাকার ছবি দিন; না হলে মাঝখান থেকে বর্গাকার কেটে নেওয়া হবে। সেভ করলে সবার জন্য বদলায়।</p>
+      <div class="logo-row">
+        <img class="logo-prev" id="logoPrev" src="${esc(View.logoSrc(s) || '/img/logo-mark.webp')}" alt="" width="64" height="64">
+        <div class="drop" tabindex="0" role="button"><span><span class="drop-t">নতুন লোগো আপলোড করুন</span><br><span class="drop-s">টেনে এনে ছাড়ুন বা ক্লিক করুন · PNG, JPG</span></span><input type="file" accept="image/png,image/jpeg,image/webp"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoReset"${View.logoSrc(s) ? '' : ' hidden'}>${icon('rotate-ccw', 16)}আগের লোগো</button>
+      </div>
+    </fieldset>
     <fieldset class="ads-set">
       <legend>গুগল অ্যাডসেন্স</legend>
       <p class="hint">পাবলিশার আইডি না দিলে সাইটে শুধু খালি "বিজ্ঞাপনের জায়গা" দেখায়। আইডি দিলে যে জায়গার স্লট আইডি আছে সেখানে বিজ্ঞাপন বসে, বাকি জায়গা লুকিয়ে যায়।</p>
@@ -734,6 +774,25 @@ function vSite() {
   bindNotices();
   if (!w) return;
   bindPwPanel();
+  let logo = View.logoSrc(s);
+  const ls = $('#logoSet'), lt = $('.drop-t', ls), lin = $('input[type=file]', ls), ld = $('.drop', ls);
+  const setLogo = (u) => { logo = u; $('#logoPrev').src = u || '/img/logo-mark.webp'; $('#logoReset').hidden = !u; };
+  const takeLogo = async (f) => {
+    if (!f || !/^image\/(png|jpeg|webp)$/.test(f.type)) { toast('PNG বা JPG ছবি দিন'); return; }
+    lt.textContent = 'আপলোড হচ্ছে…';
+    try {
+      const url = await Live.uploadImage(await logoToDataURL(f), { folder: 'brand' });
+      if (!/^https:\/\//.test(url)) { lt.textContent = 'ডেমো মোডে লোগো বদলানো যায় না'; return; }
+      setLogo(url); lt.textContent = 'আপলোড হয়েছে, এবার সেভ করুন';
+    } catch (err) { lt.textContent = 'আপলোড হয়নি, আবার চেষ্টা করুন'; }
+  };
+  ld.onclick = () => lin.click();
+  ld.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); lin.click(); } };
+  lin.onchange = () => takeLogo(lin.files[0]);
+  ld.ondragover = (e) => { e.preventDefault(); ld.classList.add('over'); };
+  ld.ondragleave = () => ld.classList.remove('over');
+  ld.ondrop = (e) => { e.preventDefault(); ld.classList.remove('over'); takeLogo(e.dataTransfer.files[0]); };
+  $('#logoReset').onclick = () => { setLogo(''); lt.textContent = 'আগের লোগো ফিরবে, এবার সেভ করুন'; };
   $('#sf').onsubmit = async (e) => {
     e.preventDefault();
     const el = e.target.elements;
@@ -743,6 +802,7 @@ function vSite() {
     if (/^pub-\d+$/.test(client)) client = 'ca-' + client;
     if (client && !/^ca-pub-\d{10,20}$/.test(client)) { toast('পাবলিশার আইডি ঠিক নেই, ca-pub- দিয়ে শুরু হয়ে শুধু সংখ্যা থাকবে'); el.ads_client.focus(); return; }
     settings.ads_client = client;
+    settings.logo = logo;
     settings.ads_slots = {};
     settings.socials = [];
     settings.links = {};
@@ -764,7 +824,7 @@ function vSite() {
       if (v && !/^\d{6,20}$/.test(v)) { toast('স্লট আইডিতে শুধু সংখ্যা থাকবে'); el['slot_' + k].focus(); return; }
       if (v) settings.ads_slots[k] = v;
     }
-    if (await Live.saveSite({ settings })) toast('সেটিং সেভ হয়েছে', true);
+    if (await Live.saveSite({ settings })) { toast('সেটিং সেভ হয়েছে', true); applyBrand(); }
   };
   const r = $('#reset');
   if (r) r.onclick = () => confirmClick(r, 'সব বদলে যাবে, আবার চাপুন', async () => { if (await Live.resetDemo()) { toast('ডেমো কনটেন্ট ফিরেছে'); vSite(); } });
@@ -1014,6 +1074,7 @@ function vLogin() {
 }
 
 function adminRender(name) {
+  applyBrand();
   // লগইন না করা পর্যন্ত, বা লগইন আছে কি না জানার আগে, শুধু লগইনের পর্দা; ড্যাশবোর্ডের কিছুই নয়
   const gate = S.needsLogin || S.mode === 'loading';
   $('#shell').classList.toggle('gate', gate);

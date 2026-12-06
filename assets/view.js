@@ -30,6 +30,11 @@ const View = (() => {
   }
   // ক্যানভাসে আঁকার জন্য একই মাপের ছোট WebP
   const best = (src) => { const n = localName(src); return n ? `/img/${n}.webp` : src; };
+  // বড় ছবির পেছনে একই ছবি ঝাপসা করে: লম্বাটে ছবি পুরোটা দেখানোর সময় দুই পাশের ফাঁকা জায়গা ভরে
+  const cssUrl = (u) => String(u).replace(/["'()\\\s<>&]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
+  const backdrop = (src) => { const n = localName(src); const u = n ? `/img/${n}-200.webp` : src; return `<span class="lm-bg" aria-hidden="true" style="background-image:url(${cssUrl(u)})"></span>`; };
+  // অ্যাডমিন থেকে আপলোড করা লোগো; না থাকলে '' (তখন সাইটের নিজের লোগো)
+  const logoSrc = (s) => { const u = safeImg(s && s.logo); return /^https:\/\/[^\s"'<>()\\]+$/.test(u) ? u : ''; };
   const imgMeta = (src) => { const n = localName(src); return n ? { w: LOCAL[n][0], h: LOCAL[n][1] } : null; };
 
   const BURST = 'M32 6L39.08 14.91L50.38 13.62L49.09 24.92L58 32L49.09 39.08L50.38 50.38L39.08 49.09L32 58L24.92 49.09L13.62 50.38L14.91 39.08L6 32L14.91 24.92L13.62 13.62L24.92 14.91Z';
@@ -63,7 +68,7 @@ const View = (() => {
     const img = safeImg(l.image);
     return `
       <a class="lead-link" href="/news/lead">
-        <div class="lead-media">${img ? pic(img, { alt: l.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr }) : ''}</div>
+        <div class="lead-media">${img ? backdrop(img) + pic(img, { alt: l.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr }) : ''}</div>
         <div class="lead-body">
           <div class="kicker"><b>${esc(l.category)}</b>${l.label ? `<span>${esc(l.label)}</span>` : ''}<span>আপডেট ${esc(l.updated)}</span></div>
           <h2 class="lead-title">${esc(l.title)}</h2>
@@ -77,7 +82,7 @@ const View = (() => {
   function hero(c, ssr) {
     const img = safeImg(c.image);
     const media = img
-      ? pic(img, { alt: c.headline, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr })
+      ? backdrop(img) + pic(img, { alt: c.headline, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr })
       : `<span class="hero-pc" style="--fr:${frameOf(c)}"><canvas aria-hidden="true"></canvas></span>`;
     return `
       <a class="lead-link" href="${path.news(c.id)}">
@@ -216,7 +221,7 @@ const View = (() => {
           ${card && readLabel(card) ? `<span class="num">${readLabel(card)}</span>` : ''}
           <span class="actions"><button class="btn btn-ghost btn-sm" data-copy-title>${icon('copy', 16)}শিরোনাম কপি</button></span>
         </div>
-        ${d.img ? `<figure>${pic(d.img, { alt: d.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 720px', ssr })}</figure>` : ''}
+        ${d.img ? `<figure>${backdrop(d.img)}${pic(d.img, { alt: d.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 720px', ssr })}</figure>` : ''}
         <div class="story-body">${body || '<p class="story-note">এই সংবাদের বিস্তারিত শিগগিরই যোগ হবে।</p>'}</div>
         ${ad('article', s)}
       </article>
@@ -268,6 +273,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, latest, most, videos,
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();

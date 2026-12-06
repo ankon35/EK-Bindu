@@ -48,6 +48,10 @@ alter table public.settings add constraint settings_socials_check check (jsonb_t
 alter table public.settings add column if not exists links jsonb not null default '{}'::jsonb;
 alter table public.settings drop constraint if exists settings_links_check;
 alter table public.settings add constraint settings_links_check check (jsonb_typeof(links) = 'object');
+-- অ্যাডমিন থেকে আপলোড করা লোগো (স্টোরেজের পাবলিক লিংক); খালি থাকলে সাইটের নিজের লোগো
+alter table public.settings add column if not exists logo text not null default '';
+alter table public.settings drop constraint if exists settings_logo_check;
+alter table public.settings add constraint settings_logo_check check (logo = '' or (logo ~ '^https://[^[:space:]"''<>()\\]+$' and length(logo) <= 500));
 -- ফুটারে সম্পাদক আর মালিকানা
 alter table public.settings
   add column if not exists editor text not null default '',

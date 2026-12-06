@@ -37,7 +37,7 @@ export async function loadData() {
   if (!SB_URL || !SB_KEY) throw new Error('SUPABASE_URL / SUPABASE_ANON_KEY নেই');
   if (memo && Date.now() - memo.at < 15000) return memo.data;
   const [settings, lead, ticker, videos, cards] = await Promise.all([
-    sbGet('settings?select=name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links&id=eq.1'),
+    sbGet('settings?select=name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links,logo&id=eq.1'),
     sbGet('lead_story?select=*&id=eq.1'),
     sbGet('ticker_items?select=text&order=position'),
     sbGet('videos?select=yt_id,title,duration&order=position'),
@@ -119,7 +119,7 @@ export function renderPage({ raw, page, arg, base }) {
   const status = m.status || 200;
   const pageKind = status === 404 ? 'news' : page;
   const pub = View.published(st.cards);
-  const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: base + '/img/logo-512.png', width: 512, height: 512 },
+  const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: View.logoSrc(s) || base + '/img/logo-512.png', width: 512, height: 512 },
     // ঠিকানা সাইট সেটিং থেকে, যা লেখা আছে হুবহু তাই
     ...(s.location ? { address: { '@type': 'PostalAddress', streetAddress: s.location, addressCountry: 'BD' } } : {}),
     // সাইটের নিজের সোশ্যাল পেজ, সার্চ ইঞ্জিন এগুলোকে একই প্রতিষ্ঠান বলে চেনে
@@ -130,6 +130,14 @@ export function renderPage({ raw, page, arg, base }) {
   // অ্যাডমিনের স্টাইল সাইটের পাতায় লাগে না, রেন্ডার আটকায়
   let h = TEMPLATE.replaceAll('__V__', VERSION).replace(/<link rel="stylesheet" href="\/assets\/admin\.css[^>]*>\n/, '');
   h = h.replace(/<title>[^<]*<\/title>/, `<title>${esc(m.title)}</title>`);
+  // অ্যাডমিন থেকে আপলোড করা লোগো: হেডার, ফুটার, ট্যাবের আইকন সব জায়গায়
+  const logo = View.logoSrc(s);
+  if (logo) {
+    h = h.replace(/(<img class="(?:logo|brand)-mark" src=")[^"]*"/g, `$1${esc(logo)}"`)
+      .replace(/<link rel="icon" href="\/favicon\.ico[^>]*>\n/, '')
+      .replace(/(<link rel="icon" href=")[^"]*(" type=")image\/png(" sizes=")192x192"/, `$1${esc(logo)}$2image/png$3512x512"`)
+      .replace(/(<link rel="apple-touch-icon" href=")[^"]*"/, `$1${esc(logo)}"`);
+  }
 
   // সব পাতায় একই অংশ
   h = h.replaceAll('<span class="b-name"></span>', `<span class="b-name">${esc(s.name)}</span>`)

@@ -268,3 +268,10 @@
   .shell .an-top td, .shell .an-top th { padding-left: 12px; padding-right: 12px; }
   .shell .hb li { grid-template-columns: minmax(4.5em, 6em) minmax(0, 1fr) auto; gap: 10px; }
 }
+
+/* সাইট সেটিং: লোগো */
+.shell .logo-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+.shell .logo-prev { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: var(--raised); border: 1px solid var(--line); }
+.shell .logo-row .drop { margin: 0; }
+.shell .logo-row .btn[hidden] { display: none; }
+@media (max-width: 640px) { .shell .logo-row { grid-template-columns: 64px minmax(0, 1fr); } .shell .logo-row .btn { grid-column: 1 / -1; justify-self: start; } }
