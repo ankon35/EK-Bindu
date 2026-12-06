@@ -91,7 +91,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 
 
 /* নিচের সারি */
-.site .lower { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 40px; align-items: start; }
+.site .lower { display: block; }
 .site .most-list { counter-reset: r; }
 .site .most-list li + li { border-top: 1px solid var(--line); }
 .site .most-list a { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding: 14px 0; }
@@ -196,7 +196,6 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 
 }
 @media (max-width: 760px) {.site .wrap { padding-left: 16px; padding-right: 16px; }
-.site .hero-more { display: none; } /* ফোনে নিচেই পুরো আলোচিত তালিকা আছে */
 .site .latest-list li:nth-child(n+6) { display: none; } /* ফোনে সর্বশেষ ৫টাই */
 .site .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; }
 .site .latest-list a { grid-template-columns: 1fr 88px; gap: 16px; padding: 14px 0; }
@@ -223,6 +222,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 .site .footer-top { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 40px; padding-bottom: 36px; }
 .site .f-pages { grid-template-columns: minmax(0, 1fr); }
 .site .f-brand { padding: 22px 18px; }
+.site .hm-list { grid-template-columns: minmax(0, 1fr); }
 .site .ticker-in { height: 46px; padding-left: 0; }
 .site .ticker-label { height: 46px; border-radius: 0; padding-left: 16px; font-size: 14px; }
 .site .tk-item { font-size: 15px; line-height: 46px; padding-left: 22px; gap: 12px; }

@@ -66,7 +66,6 @@ document.fonts?.ready.then(tickerSpeed); // বাংলা ফন্ট এল�
 function siteChrome(page, slug) {
   const s = S.settings;
   $('#today').textContent = bnDate(null, true);
-  $('#loc').textContent = s.location + ', বাংলাদেশ';
   $('#brandAbout').textContent = s.about;
   $('#footAbout').textContent = s.about;
   $('#footLoc').innerHTML = View.footAddr(s);
@@ -173,7 +172,6 @@ function renderHome() {
     $('#leadStory').innerHTML = SK.lead();
     $('#latestList').innerHTML = SK.latest();
     $('#heroMore').innerHTML = '';
-    $('#mostRead').innerHTML = SK.most();
     $('#videoGrid').innerHTML = SK.videos();
     return;
   }
@@ -184,7 +182,6 @@ function renderHome() {
   drawHero(top);
   $('#latestList').innerHTML = View.latest(pub, false, top && top.id);
   $('#heroMore').innerHTML = View.heroMore(pub, top && top.id);
-  $('#mostRead').innerHTML = View.most(pub);
   $('#videoGrid').innerHTML = View.videos(S.videos);
 }
 // ছবি ছাড়া ব্রেকিং কার্ডে বড় জায়গায় ফটোকার্ডটাই দেখাই
@@ -774,7 +771,7 @@ function adminRender(name) {
 })();
 const isAdmin = () => /^\/admin\/?$/.test(location.pathname);
 const route = () => (isAdmin() ? location.hash.slice(1) || 'admin' : location.hash.slice(1));
-const ANCHORS = ['cards', 'video', 'most-read', 'lead'];
+const ANCHORS = ['cards', 'video', 'lead'];
 function go(scroll = true) {
   S = Live.state();
   const adm = isAdmin();

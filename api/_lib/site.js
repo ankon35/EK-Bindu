@@ -136,7 +136,6 @@ export function renderPage({ raw, page, arg, base }) {
     .replaceAll('<b class="b-suf"></b>', `<b class="b-suf">${esc(s.suffix)}</b>`)
     .replaceAll('<span class="b-suf"></span>', `<span class="b-suf">${esc(s.suffix)}</span>`);
   h = fill(h, 'today', esc(bnDate(null, true)));
-  h = fill(h, 'loc', esc(s.location + ', বাংলাদেশ'));
   h = fill(h, 'brandAbout', esc(s.about));
   h = fill(h, 'footAbout', esc(s.about));
   h = fill(h, 'footLoc', View.footAddr(s));
@@ -162,7 +161,6 @@ export function renderPage({ raw, page, arg, base }) {
     h = fill(h, 'leadStory', top ? View.hero(top, true) : View.lead(st.lead, true));
     h = fill(h, 'latestList', View.latest(pub, true, top && top.id));
     h = fill(h, 'heroMore', View.heroMore(pub, top && top.id, true));
-    h = fill(h, 'mostRead', View.most(pub));
     h = fill(h, 'videoGrid', View.videos(st.videos));
     h = fill(h, 'adTop', View.ad('top', s));
     h = fill(h, 'adMid', View.ad('mid', s));
