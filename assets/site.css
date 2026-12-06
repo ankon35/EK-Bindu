@@ -75,8 +75,6 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 .site .hm-list .l-head { -webkit-line-clamp: 2; }
 .site .hm-list a:hover .l-head { color: #fff; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; }
 .site .lead-media { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--raised); }
-/* ডেস্কটপে ছবি আর শিরোনাম একসাথে প্রথম স্ক্রিনেই দেখা যায়: ছবির উচ্চতা স্ক্রিনের উচ্চতা বুঝে কমে */
-@media (min-width: 761px) { .site .hero .lead-media { width: 100%; max-height: max(220px, calc(100vh - 340px)); max-height: max(220px, calc(100svh - 340px)); } }
 .site .lead-media img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s var(--ease); }
 .site .lead-link:hover .lead-media img { transform: scale(1.015); }
 .site .brk-badge { position: absolute; left: 16px; top: 16px; padding: 4px 10px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; line-height: 1.5; }
