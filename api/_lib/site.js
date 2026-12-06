@@ -143,8 +143,7 @@ export function renderPage({ raw, page, arg, base }) {
   h = fill(h, 'footSocial', View.socials(s));
   h = hidden(h, 'footSocialBox', !View.socialList(s).length);
   h = fill(h, 'year', bn(new Date().getFullYear()));
-  h = fill(h, 'ticker', View.ticker(st.ticker));
-  h = fill(h, 'catnav', View.catnav(pageKind));
+  h = fill(h, 'ticker', View.ticker(st.ticker, View.published(st.cards)));
   h = h.replace('<main id="top">', '<main id="top" aria-busy="false">');
   // পাতায় একটাই h1 থাকে: লুকানো বিভাগ-পাতার শিরোনাম অন্য পাতায় সাধারণ heading
   if (pageKind !== 'section') h = h.replace('<h1 class="page-title" id="secTitle"></h1>', '<div class="page-title" id="secTitle" role="heading" aria-level="1"></div>');

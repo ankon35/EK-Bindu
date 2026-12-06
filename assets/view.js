@@ -137,9 +137,15 @@ const View = (() => {
     </a>`).join('');
 
 
-  const ticker = (items) => { const s = items.map((t) => `<span>${esc(t)}</span>`).join(''); return s + s; };
-  // আপাতত মেনুতে শুধু প্রচ্ছদ; বিভাগের পাতাগুলো পুরোনো লিংকের জন্য চালু থাকে
-  const catnav = (page) => `<a href="/"${page === 'home' ? ' aria-current="page"' : ''}>প্রচ্ছদ</a>`;
+  // টিকারের শিরোনাম কোনো প্রকাশিত ফটোকার্ডের সাথে মিললে সেই সংবাদে নিয়ে যায়
+  function ticker(items, pub = []) {
+    const one = items.map((t) => {
+      const c = pub.find((x) => x.headline === t);
+      return c ? `<a class="tk-item" href="${path.news(c.id)}">${esc(t)}</a>` : `<span class="tk-item">${esc(t)}</span>`;
+    }).join('');
+    // দ্বিতীয় কপি শুধু চোখের জন্য, স্ক্রিন রিডার আর কিবোর্ড একবারই পায়
+    return `<span class="tk-set">${one}</span><span class="tk-set" aria-hidden="true">${one.replace(/<a /g, '<a tabindex="-1" ')}</span>`;
+  }
   const empty = (text) => `<div class="empty">${text}</div>`;
   const notFound = () => `<div class="empty"><h1 class="nf-title">পাতাটি পাওয়া যায়নি</h1>সংবাদটি সরানো হয়েছে বা ঠিকানা ভুল। <a href="/">প্রচ্ছদে ফিরুন</a></div>`;
 
@@ -213,5 +219,5 @@ const View = (() => {
   }
 
   return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, footAddr, socialList, socials, latest, most, videos,
-    ticker, catnav, empty, notFound, story, storyHTML, meta };
+    ticker, empty, notFound, story, storyHTML, meta };
 })();

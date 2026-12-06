@@ -54,24 +54,14 @@ function setMeta(m) {
 const { SECTIONS } = View;
 const published = () => View.published(S.cards);
 
-// বিভাগের সারি স্ক্রিনে না ধরলে দুই পাশে তীর; যেদিকে আর কিছু নেই সেদিকের তীর লুকায়
-const catEl = $('#catnav');
-function catArrows(reveal) {
-  if (reveal) {
-    const on = catEl.querySelector('[aria-current="page"]');
-    if (on && (on.offsetLeft < catEl.scrollLeft || on.offsetLeft + on.offsetWidth > catEl.scrollLeft + catEl.clientWidth)) {
-      catEl.scrollLeft = on.offsetLeft - (catEl.clientWidth - on.offsetWidth) / 2;
-    }
-  }
-  const max = catEl.scrollWidth - catEl.clientWidth;
-  $('#catPrev').hidden = catEl.scrollLeft <= 2;
-  $('#catNext').hidden = catEl.scrollLeft >= max - 2;
+// টিকারের গতি লেখার দৈর্ঘ্য অনুযায়ী: সেকেন্ডে প্রায় ৪৫ পিক্সেল, শিরোনাম কম-বেশি হলেও পড়ার গতি একই থাকে
+function tickerSpeed() {
+  const run = $('#ticker');
+  const set = run.querySelector('.tk-set');
+  if (!set) return;
+  run.style.animationDuration = Math.max(20, Math.round(set.offsetWidth / 45)) + 's';
 }
-catEl.addEventListener('scroll', () => catArrows(), { passive: true });
-window.addEventListener('resize', () => catArrows());
-document.fonts?.ready.then(() => catArrows(true)); // বাংলা ফন্ট এলে লেখা চওড়া হয়, তাই আবার মাপি
-$('#catPrev').onclick = () => catEl.scrollBy({ left: -catEl.clientWidth * 0.7, behavior: 'smooth' });
-$('#catNext').onclick = () => catEl.scrollBy({ left: catEl.clientWidth * 0.7, behavior: 'smooth' });
+document.fonts?.ready.then(tickerSpeed); // বাংলা ফন্ট এলে লেখা চওড়া হয়, তাই আবার মাপি
 
 function siteChrome(page, slug) {
   const s = S.settings;
@@ -87,10 +77,9 @@ function siteChrome(page, slug) {
   $('#ticker').classList.toggle('is-sk', loading());
   if (loading()) $('#ticker').innerHTML = skl(46) + skl(30);
   else {
-    $('#ticker').innerHTML = View.ticker(S.ticker);
+    $('#ticker').innerHTML = View.ticker(S.ticker, published());
+    tickerSpeed();
   }
-  $('#catnav').innerHTML = View.catnav(page, slug);
-  catArrows(true);
 }
 
 /* বিজ্ঞাপন: পাবলিশার আইডি থাকলে অ্যাডসেন্সের স্ক্রিপ্ট একবার আনি, তারপর দেখা যাচ্ছে এমন প্রতিটা খালি ঘর চালু করি */
@@ -247,7 +236,7 @@ function siteRender() {
   if (!loading()) setMeta(View.meta(S, page, arg));
   if (hydrating) {
     hydrating = false;
-    catArrows(true);
+    tickerSpeed();
     document.querySelectorAll('#site .pc').forEach((el) => {
       const card = S.cards.find((c) => c.id === el.dataset.id);
       if (card) drawCard(el.querySelector('canvas'), card);
