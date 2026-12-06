@@ -91,7 +91,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 .site .kicker { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 14px; color: var(--muted); }
 .site .kicker b { color: var(--accent-ink); font-weight: 500; }
 .site .lead-body { padding-top: 20px; }
-.site .lead .lead-title { margin: 8px 0 12px; font: 400 40px/1.25 var(--serif); text-wrap: balance; transition: color .15s var(--ease); }
+.site .lead .lead-title { margin: 8px 0 12px; font: 400 40px/1.25 var(--serif); transition: color .15s var(--ease); }
 .site .lead-link:hover .lead-title { color: #fff; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .site .lead p { margin: 0; font-size: 17px; line-height: 1.75; color: var(--text-2); max-width: 46em; }
 .site .latest-list, .site .most-list { list-style: none; margin: 0; padding: 0; }
@@ -148,7 +148,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 
 /* সংবাদ পাতা */
 .site .story-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 56px; align-items: start; }
-.site .story h1 { margin: 12px 0 16px; font: 400 44px/1.25 var(--serif); text-wrap: balance; }
+.site .story h1 { margin: 12px 0 16px; font: 400 44px/1.25 var(--serif); }
 .site .byline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--text-2); }
 .site .byline .actions { margin-left: auto; display: flex; gap: 4px; }
 .site .story figure { margin: 24px 0 0; }
