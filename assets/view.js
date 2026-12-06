@@ -96,6 +96,25 @@ const View = (() => {
     return `<div class="ad ad-${pos}${client ? '' : ' is-empty'}" data-ad="${pos}"><span class="ad-label">বিজ্ঞাপন</span>${inner}</div>`;
   }
 
+  // ফুটার: ঠিকানা আর ফেসবুক পেজ
+  const footAddr = (s) => (s.location ? `${icon('map-pin', 16)}<span>${esc(s.location)}</span>` : '');
+  const okUrl = (u) => /^https:\/\/[^\s"'<>]+$/i.test(u || '');
+  const socialList = (s) => (Array.isArray(s.socials) ? s.socials : []).filter((x) => x && x.name && okUrl(x.url)).slice(0, 12);
+  // সার্ভারের ঘরে URL নেই, তাই সাধারণ মিল দিয়ে
+  function pageHandle(u) {
+    const m = /^https:\/\/([^/?#]+)([^?#]*)/i.exec(u || '');
+    if (!m) return '';
+    const host = m[1].toLowerCase().replace(/^(www|m|web)\./, ''), path = m[2].replace(/\/+$/, '');
+    if (host !== 'facebook.com') return host;
+    return !path || path === '/profile.php' ? 'ফেসবুক পেজ' : 'fb.com' + path;
+  }
+  const socials = (s) => socialList(s).map((x) => `
+        <li><a class="f-page" href="${esc(x.url)}" target="_blank" rel="noopener">
+          <span class="f-fb">${icon(/facebook\.com/i.test(x.url) ? 'facebook' : 'link', 18)}</span>
+          <span class="f-pt"><b>${esc(x.name)}</b><span>${esc(pageHandle(x.url))}</span></span>
+          <span class="f-go">${icon('arrow-right', 16)}</span>
+        </a></li>`).join('');
+
   const latest = (pub, ssr, skip) => pub.filter((c) => c.id !== skip).slice(0, 5).map((c) => `
     <li><a href="${path.news(c.id)}">
       <span><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
@@ -193,6 +212,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, latest, most, videos,
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, footAddr, socialList, socials, latest, most, videos,
     ticker, catnav, empty, notFound, story, storyHTML, meta };
 })();

@@ -40,6 +40,10 @@ alter table public.settings drop constraint if exists settings_ads_client_check;
 alter table public.settings add constraint settings_ads_client_check check (ads_client = '' or ads_client ~ '^ca-pub-[0-9]{10,20}$');
 alter table public.settings drop constraint if exists settings_ads_slots_check;
 alter table public.settings add constraint settings_ads_slots_check check (jsonb_typeof(ads_slots) = 'object');
+-- ফুটারের ফেসবুক পেজ: [{"name": "...", "url": "https://www.facebook.com/..."}]
+alter table public.settings add column if not exists socials jsonb not null default '[]'::jsonb;
+alter table public.settings drop constraint if exists settings_socials_check;
+alter table public.settings add constraint settings_socials_check check (jsonb_typeof(socials) = 'array' and jsonb_array_length(socials) <= 12);
 
 -- ---------- প্রধান সংবাদ (একটাই সারি) ----------
 create table if not exists public.lead_story (

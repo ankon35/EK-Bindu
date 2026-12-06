@@ -37,7 +37,7 @@ export async function loadData() {
   if (!SB_URL || !SB_KEY) throw new Error('SUPABASE_URL / SUPABASE_ANON_KEY নেই');
   if (memo && Date.now() - memo.at < 15000) return memo.data;
   const [settings, lead, ticker, videos, cards] = await Promise.all([
-    sbGet('settings?select=name,suffix,about,url,location,ads_client,ads_slots&id=eq.1'),
+    sbGet('settings?select=name,suffix,about,url,location,ads_client,ads_slots,socials&id=eq.1'),
     sbGet('lead_story?select=*&id=eq.1'),
     sbGet('ticker_items?select=text&order=position'),
     sbGet('videos?select=yt_id,title,duration&order=position'),
@@ -121,7 +121,9 @@ export function renderPage({ raw, page, arg, base }) {
   const pub = View.published(st.cards);
   const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: base + '/img/logo-512.png', width: 512, height: 512 },
     // ঠিকানা সাইট সেটিং থেকে, যা লেখা আছে হুবহু তাই
-    ...(s.location ? { address: { '@type': 'PostalAddress', streetAddress: s.location, addressCountry: 'BD' } } : {}) };
+    ...(s.location ? { address: { '@type': 'PostalAddress', streetAddress: s.location, addressCountry: 'BD' } } : {}),
+    // সাইটের নিজের সোশ্যাল পেজ, সার্চ ইঞ্জিন এগুলোকে একই প্রতিষ্ঠান বলে চেনে
+    ...(View.socialList(s).length ? { sameAs: View.socialList(s).map((x) => x.url) } : {}) };
   const crumbs = (items) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList',
     itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: base + url })) });
 
@@ -137,7 +139,9 @@ export function renderPage({ raw, page, arg, base }) {
   h = fill(h, 'loc', esc(s.location + ', বাংলাদেশ'));
   h = fill(h, 'brandAbout', esc(s.about));
   h = fill(h, 'footAbout', esc(s.about));
-  h = fill(h, 'footLoc', esc(s.location));
+  h = fill(h, 'footLoc', View.footAddr(s));
+  h = fill(h, 'footSocial', View.socials(s));
+  h = hidden(h, 'footSocialBox', !View.socialList(s).length);
   h = fill(h, 'year', bn(new Date().getFullYear()));
   h = fill(h, 'ticker', View.ticker(st.ticker));
   h = fill(h, 'catnav', View.catnav(pageKind));

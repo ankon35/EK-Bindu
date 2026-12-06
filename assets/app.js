@@ -79,7 +79,9 @@ function siteChrome(page, slug) {
   $('#loc').textContent = s.location + ', বাংলাদেশ';
   $('#brandAbout').textContent = s.about;
   $('#footAbout').textContent = s.about;
-  $('#footLoc').textContent = s.location;
+  $('#footLoc').innerHTML = View.footAddr(s);
+  $('#footSocial').innerHTML = View.socials(s);
+  $('#footSocialBox').hidden = !View.socialList(s).length;
   $('#year').textContent = bn(new Date().getFullYear());
   $('#top').setAttribute('aria-busy', String(loading()));
   $('#ticker').classList.toggle('is-sk', loading());
@@ -629,6 +631,15 @@ function vSite() {
         <div class="field"><label for="ad-${k}">স্লট আইডি <span class="hint">${label}</span></label><input class="input num" id="ad-${k}" name="slot_${k}" value="${esc((s.ads_slots || {})[k] || '')}" inputmode="numeric" autocomplete="off"></div>`).join('')}
       </div>
     </fieldset>
+    <fieldset class="ads-set">
+      <legend>ফেসবুক পেজ</legend>
+      <p class="hint">ফুটারে দেখায়। খালি রাখা সারি বাদ যায়। লিংক https:// দিয়ে শুরু হবে।</p>
+      ${(() => { const list = Array.isArray(s.socials) ? s.socials : []; return Array.from({ length: Math.max(6, list.length) }, (_, i) => list[i] || { name: '', url: '' }); })().map((x, i) => `
+      <div class="row2 soc-row">
+        <div class="field"><label for="soc-n${i}">পেজের নাম</label><input class="input" id="soc-n${i}" data-soc-name value="${esc(x.name || '')}"></div>
+        <div class="field"><label for="soc-u${i}">লিংক</label><input class="input" id="soc-u${i}" data-soc-url value="${esc(x.url || '')}" placeholder="https://www.facebook.com/…" inputmode="url" autocomplete="off" spellcheck="false"></div>
+      </div>`).join('')}
+    </fieldset>
     ${w ? `<div class="actions">
       ${S.mode === 'supabase' ? '<span></span>' : `<button type="button" class="btn btn-ghost" id="reset">${icon('rotate-ccw', 16)}ডেমো কনটেন্টে ফিরুন</button>`}
       <button class="btn btn-accent">সেভ করুন</button>
@@ -647,6 +658,15 @@ function vSite() {
     if (client && !/^ca-pub-\d{10,20}$/.test(client)) { toast('পাবলিশার আইডি ঠিক নেই, ca-pub- দিয়ে শুরু হয়ে শুধু সংখ্যা থাকবে'); el.ads_client.focus(); return; }
     settings.ads_client = client;
     settings.ads_slots = {};
+    settings.socials = [];
+    const names = [...e.target.querySelectorAll('[data-soc-name]')], urls = [...e.target.querySelectorAll('[data-soc-url]')];
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i].value.trim(), url = urls[i].value.trim();
+      if (!name && !url) continue;
+      if (!name) { toast('পেজের নাম লিখুন'); names[i].focus(); return; }
+      if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) { toast('লিংক https:// দিয়ে শুরু হবে'); urls[i].focus(); return; }
+      settings.socials.push({ name, url });
+    }
     for (const k of Object.keys(View.AD_SLOTS)) {
       const v = el['slot_' + k].value.trim();
       if (v && !/^\d{6,20}$/.test(v)) { toast('স্লট আইডিতে শুধু সংখ্যা থাকবে'); el['slot_' + k].focus(); return; }

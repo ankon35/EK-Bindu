@@ -154,14 +154,28 @@
 .site .ad-article { margin-top: 32px; }
 
 /* ফুটার */
-.site .footer { margin-top: 24px; border-top: 1px solid var(--line); background: var(--deep); }
-.site .footer-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 40px; padding-top: 48px; padding-bottom: 40px; }
-.site .f-brand p { margin: 12px 0 0; max-width: 28em; line-height: 1.6; }
-.site .f-addr { display: block; margin-top: 8px; font-style: normal; line-height: 1.6; max-width: 28em; }
-.site .f-col h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
-.site .f-links { display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 32px; }
-.site .f-col:last-child .f-links { grid-template-columns: max-content; }
-.site .f-links a { font-size: 14px; color: var(--text-2); transition: color .15s var(--ease); }
+.site .footer { margin-top: 56px; border-top: 1px solid var(--line); background: var(--deep); }
+.site .footer-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) max-content; gap: 48px; padding-top: 56px; padding-bottom: 48px; }
+.site .footer h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.site .f-logo .logo-word { font-size: 24px; }
+.site .f-logo .logo-mark { width: 34px; height: 34px; }
+.site .f-logo .logo-mark::after { left: 14px; top: 10px; height: 14px; }
+.site .f-about { margin: 16px 0 0; max-width: 26em; font-size: 15px; line-height: 1.7; color: var(--text-2); }
+.site .f-addr { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; max-width: 26em; font-style: normal; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.site .f-addr .i { flex: none; margin-top: 3px; color: var(--accent-ink); }
+.site .f-sub { margin: 4px 0 16px; font-size: 14px; color: var(--muted); }
+.site .f-pages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.site .f-page { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); transition: border-color .15s var(--ease), background-color .15s var(--ease); }
+.site .f-page:hover { border-color: var(--line-2); background: var(--raised); }
+.site .f-fb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #1877f2; color: #fff; }
+.site .f-pt { flex: 1; min-width: 0; }
+.site .f-pt b { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site .f-pt span { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site .f-go { flex: none; color: var(--muted); transition: color .15s var(--ease), transform .15s var(--ease); }
+.site .f-page:hover .f-go { color: var(--text); transform: translateX(2px); }
+.site .f-col h2 { margin-bottom: 16px; }
+.site .f-links { display: grid; grid-template-columns: max-content; gap: 10px; }
+.site .f-links a { font-size: 15px; color: var(--text-2); transition: color .15s var(--ease); }
 .site .f-links a:hover { color: var(--text); }
 .site .footer-bot { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px; border-top: 1px solid var(--line); }
 .site .f-admin:hover { color: var(--text-2); }
@@ -172,6 +186,8 @@
 .site .latest-list li + li { border-top: 0; }
 .site .latest-list li { border-bottom: 1px solid var(--line); }
 .site .latest-list li:first-child a { padding-top: 14px; }
+.site .footer-top { grid-template-columns: minmax(0, 1fr) max-content; }
+.site .f-social { grid-column: 1 / -1; grid-row: 2; }
 
 }
 @media (max-width: 760px) {.site .wrap { padding-left: 16px; padding-right: 16px; }
@@ -195,7 +211,9 @@
 .site .story-body p { font-size: 17px; }
 .site .story-side { grid-template-columns: minmax(0, 1fr); }
 .site .byline .actions { margin-left: 0; width: 100%; }
-.site .footer-top { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.site .footer-top { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 40px; padding-bottom: 36px; }
+.site .f-social { grid-row: auto; }
+.site .f-pages { grid-template-columns: minmax(0, 1fr); }
 .site .footer-bot { flex-direction: column; justify-content: center; height: auto; padding-top: 16px; padding-bottom: 16px; gap: 8px; }
 
 }
