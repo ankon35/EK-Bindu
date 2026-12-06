@@ -230,7 +230,8 @@
 .shell .an-grid > :only-child, .shell .an-grid > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 /* বার চার্ট: একটাই রং, পাতলা বার, উপরে গোল, নিচে সমান */
 .shell .bc { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
-.shell .bc-y { display: flex; flex-direction: column; justify-content: space-between; height: 180px; font-size: 11px; color: var(--muted); text-align: right; transform: translateY(-.5em); }
+.shell .bc-y { display: flex; flex-direction: column; justify-content: space-between; height: 180px; font-size: 12px; line-height: 1; color: var(--text-2, #b4bccb); text-align: right; }
+.shell .bc-y span { height: 0; display: flex; align-items: center; justify-content: flex-end; }
 .shell .bc-plot { position: relative; display: grid; grid-template-rows: 180px auto; }
 .shell .bc-grid { position: absolute; inset: 0 0 auto 0; height: 180px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
 .shell .bc-grid i { display: block; border-top: 1px solid var(--line); }
@@ -240,8 +241,8 @@
 .shell .bc-col i { display: block; width: min(100%, 28px); min-height: 0; border-radius: 4px 4px 0 0; background: #e5395c; transition: filter .15s var(--ease); }
 .shell .bc-col:hover i, .shell .bc-col:focus-visible i { filter: brightness(1.25); }
 .shell .bc-col:focus-visible { box-shadow: inset 0 0 0 2px var(--line-2); border-radius: 4px; }
-.shell .bc-x { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; padding-top: 6px; font-size: 11px; color: var(--muted); }
-.shell .bc-x span { white-space: nowrap; overflow: visible; text-align: left; }
+.shell .bc-x { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; padding-top: 8px; font-size: 12px; color: var(--text-2, #b4bccb); }
+.shell .bc-x span { white-space: nowrap; display: flex; justify-content: center; overflow: visible; }
 .shell .bc-table { margin-top: 12px; font-size: 13px; }
 .shell .bc-table summary { cursor: pointer; color: var(--muted); width: max-content; }
 .shell .bc-table .tbl { margin-top: 8px; }

@@ -832,15 +832,19 @@ async function loadStats(r) {
 
 // একটা রঙের খাড়া বার চার্ট; প্রতিটা বারে হোভার/ফোকাসে বিস্তারিত, আর টেবিল আকারে দেখার সুযোগ
 function barChart(rows, { label, value, tip, every = 1, caption }) {
+  // y অক্ষ: পূর্ণ সংখ্যায় ৪ ধাপ (০, ১, ২, ৩, ৪ … ), ভগ্নাংশ নয়
   const max = Math.max(1, ...rows.map(value));
-  const nice = (() => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => v >= max) || max; })();
-  const ticks = [nice, nice / 2, 0];
-  return `<div class="bc" style="--n:${rows.length}">
-    <div class="bc-y" aria-hidden="true">${ticks.map((t) => `<span>${bn(Math.round(t) === t ? t : t.toFixed(1))}</span>`).join('')}</div>
+  const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.max(1, [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => v >= raw && Number.isInteger(v)) || Math.ceil(raw));
+  const top = step * 4;
+  const ticks = [4, 3, 2, 1, 0].map((k) => k * step);
+  const n = rows.length;
+  return `<div class="bc" style="--n:${n}">
+    <div class="bc-y" aria-hidden="true">${ticks.map((t) => `<span>${fmtNum(t)}</span>`).join('')}</div>
     <div class="bc-plot">
-      <div class="bc-grid" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="bc-bars">${rows.map((d) => `<div class="bc-col" tabindex="0" data-tip="${esc(tip(d))}" aria-label="${esc(tip(d))}"><i style="height:${(value(d) / nice) * 100}%"></i></div>`).join('')}</div>
-      <div class="bc-x" aria-hidden="true">${rows.map((d, i) => `<span>${i % every === 0 ? esc(label(d)) : ''}</span>`).join('')}</div>
+      <div class="bc-grid" aria-hidden="true">${ticks.map(() => '<i></i>').join('')}</div>
+      <div class="bc-bars">${rows.map((d) => `<div class="bc-col" tabindex="0" data-tip="${esc(tip(d))}" aria-label="${esc(tip(d))}"><i style="height:${(value(d) / top) * 100}%"></i></div>`).join('')}</div>
+      <div class="bc-x" aria-hidden="true">${rows.map((d, i) => `<span>${(n - 1 - i) % every === 0 ? esc(label(d)) : ''}</span>`).join('')}</div>
     </div>
   </div>
   <details class="bc-table"><summary>টেবিলে দেখুন</summary><table class="tbl"><thead><tr><th>${caption[0]}</th><th>${caption[1]}</th></tr></thead><tbody>${rows.map((d) => `<tr><td>${esc(label(d))}</td><td class="num">${fmtNum(value(d))}</td></tr>`).join('')}</tbody></table></details>`;
@@ -886,7 +890,7 @@ function statsHTML(d, r) {
 
     <div class="an-grid">
       ${one ? '' : `<section class="panel"><div class="panel-h"><h2>দৈনিক ভিজিটর</h2><span class="muted-sm">${esc(span)}</span></div><div class="panel-b">
-        ${barChart(daily, { label: (x) => dayLabel(x.day), value: (x) => x.visitors, every: Math.ceil(daily.length / 8), caption: ['দিন', 'ভিজিটর'],
+        ${barChart(daily, { label: (x) => dayLabel(x.day), value: (x) => x.visitors, every: Math.ceil(daily.length / (matchMedia('(max-width: 820px)').matches ? 4 : 8)), caption: ['দিন', 'ভিজিটর'],
           tip: (x) => `${dayLabel(x.day)}: ${fmtNum(x.visitors)} ভিজিটর · ${fmtNum(x.views)} পাতা দেখা · ${fmtNum(x.reads)} বার পড়া` })}</div></section>`}
       <section class="panel"><div class="panel-h"><h2>কোন সময়ে পাঠক বেশি</h2><span class="muted-sm">ঘণ্টা অনুযায়ী পাতা দেখা</span></div><div class="panel-b">
         ${barChart(hourly, { label: (x) => bn(x.hour), value: (x) => x.views, every: 3, caption: ['ঘণ্টা', 'পাতা দেখা'],
@@ -917,14 +921,20 @@ function statsHTML(d, r) {
 // চার্টের টুলটিপ: মাউস রাখলে বা কিবোর্ডে ফোকাস করলে
 function bindTips(root) {
   let tip = $('#anTip');
-  if (!tip) { tip = document.createElement('div'); tip.id = 'anTip'; tip.className = 'an-tip'; tip.hidden = true; document.body.appendChild(tip); }
+  if (!tip) {
+    tip = document.createElement('div'); tip.id = 'anTip'; tip.className = 'an-tip'; tip.hidden = true; document.body.appendChild(tip);
+    // স্ক্রল বা অন্য কোথাও ছুঁলে টুলটিপ সরে যায় (মোবাইলে আটকে থাকে না)
+    const hide = () => (tip.hidden = true);
+    addEventListener('scroll', hide, { passive: true, capture: true });
+    addEventListener('touchstart', (e) => { if (!e.target.closest?.('[data-tip]')) hide(); }, { passive: true });
+    addEventListener('hashchange', hide);
+  }
   const show = (el) => {
     tip.textContent = el.dataset.tip; tip.hidden = false;
     const b = el.getBoundingClientRect(), w = tip.offsetWidth;
     tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width / 2 - w / 2)) + 'px';
     tip.style.top = Math.max(8, b.top - tip.offsetHeight - 8) + 'px';
   };
-  addEventListener('scroll', () => (tip.hidden = true), { passive: true, once: true });
   root.querySelectorAll('[data-tip]').forEach((el) => {
     el.addEventListener('mouseenter', () => show(el));
     el.addEventListener('focus', () => show(el));
