@@ -323,3 +323,123 @@ as $$
 $$;
 revoke all on function public.bump_view(text) from public;
 grant execute on function public.bump_view(text) to anon, authenticated;
+
+-- ── অ্যানালিটিক্স: পাতা দেখা, পড়ার সময়, অ্যাডমিন সারাংশ ──
+-- ---------- অ্যানালিটিক্স ----------
+-- প্রতিটা পাতা খোলা এক সারি। পাঠক চেনা হয় ব্রাউজারে রাখা এলোমেলো আইডি দিয়ে; নাম, ইমেইল বা IP রাখা হয় না
+create table if not exists public.page_views (
+  id       bigint generated always as identity primary key,
+  at       timestamptz not null default now(),
+  visitor  text not null check (visitor ~ '^[A-Za-z0-9-]{8,64}$'),
+  path     text not null check (char_length(path) between 1 and 300),
+  card_id  text check (card_id is null or char_length(card_id) <= 64),
+  seconds  integer not null default 0 check (seconds between 0 and 1800)
+);
+create index if not exists page_views_at_idx on public.page_views (at);
+create index if not exists page_views_card_idx on public.page_views (card_id, at) where card_id is not null;
+alter table public.page_views enable row level security;
+revoke all on public.page_views from anon, authenticated;
+
+-- পাতা খোলা লেখা। সংবাদ হলে আর bump সত্য হলে কার্ডের পড়ার সংখ্যাও এক বাড়ে
+create or replace function public.track_view(p_visitor text, p_path text, p_card text, p_bump boolean)
+returns bigint
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_id bigint;
+  card text := case when p_card = 'lead' or exists (select 1 from public.cards where id = p_card and status = 'published') then p_card end;
+begin
+  insert into public.page_views (visitor, path, card_id) values (p_visitor, left(p_path, 300), card) returning id into new_id;
+  if p_bump and card is not null and card <> 'lead' then
+    update public.cards set views = views + 1 where id = card;
+  end if;
+  return new_id;
+end;
+$$;
+
+-- পাঠক কত সেকেন্ড পাতায় ছিলেন। শুধু নিজের সারি, এক দিনের মধ্যে, ৩০ মিনিট পর্যন্ত
+create or replace function public.track_time(p_id bigint, p_visitor text, p_seconds integer)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.page_views set seconds = least(1800, greatest(seconds, coalesce(p_seconds, 0)))
+  where id = p_id and visitor = p_visitor and at > now() - interval '1 day';
+$$;
+
+revoke all on function public.track_view(text, text, text, boolean) from public;
+revoke all on function public.track_time(bigint, text, integer) from public;
+grant execute on function public.track_view(text, text, text, boolean) to anon, authenticated;
+grant execute on function public.track_time(bigint, text, integer) to anon, authenticated;
+
+-- অ্যাডমিনের অ্যানালিটিক্স পাতার সব হিসাব একবারে (বাংলাদেশ সময় ধরে দিন)
+create or replace function public.analytics_summary(p_from date, p_to date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  result jsonb;
+begin
+  if not public.is_admin() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p_to < p_from or p_to - p_from > 366 then
+    raise exception 'bad range' using errcode = '22023';
+  end if;
+
+  with v as (
+    select pv.*, (pv.at at time zone 'Asia/Dhaka') as lt
+    from public.page_views pv
+    where pv.at >= (p_from::timestamp at time zone 'Asia/Dhaka')
+      and pv.at < ((p_to + 1)::timestamp at time zone 'Asia/Dhaka')
+  ),
+  reads as (
+    select v.*, case when v.card_id = 'lead' then 'প্রধান সংবাদ' else c.category end as category
+    from v left join public.cards c on c.id = v.card_id
+    where v.card_id is not null
+  )
+  select jsonb_build_object(
+    'from', p_from, 'to', p_to,
+    'totals', (select jsonb_build_object(
+        'views', count(*),
+        'visitors', count(distinct visitor),
+        'reads', count(*) filter (where card_id is not null),
+        'readers', count(distinct visitor) filter (where card_id is not null),
+        'avg_read', coalesce(round(avg(seconds) filter (where card_id is not null and seconds > 0)), 0),
+        'read_seconds', coalesce(sum(seconds) filter (where card_id is not null), 0)) from v),
+    'daily', (select coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'visitors', coalesce(a.visitors, 0), 'views', coalesce(a.views, 0), 'reads', coalesce(a.reads, 0)) order by d.day), '[]')
+      from (select generate_series(p_from, p_to, interval '1 day')::date as day) d
+      left join (select lt::date as day, count(distinct visitor) as visitors, count(*) as views, count(*) filter (where card_id is not null) as reads from v group by 1) a using (day)),
+    'hourly', (select coalesce(jsonb_agg(jsonb_build_object('hour', h.hour, 'views', coalesce(a.views, 0)) order by h.hour), '[]')
+      from (select generate_series(0, 23) as hour) h
+      left join (select extract(hour from lt)::int as hour, count(*) as views from v group by 1) a using (hour)),
+    'cards', (select coalesce(jsonb_agg(x order by (x->>'reads')::int desc, (x->>'avg_read')::int desc), '[]') from (
+        select jsonb_build_object('id', r.card_id, 'reads', count(*), 'readers', count(distinct r.visitor),
+          'avg_read', coalesce(round(avg(r.seconds) filter (where r.seconds > 0)), 0), 'category', max(r.category)) as x
+        from reads r group by r.card_id order by count(*) desc limit 10) t),
+    'categories', (select coalesce(jsonb_agg(x order by (x->>'reads')::int desc), '[]') from (
+        select jsonb_build_object('category', coalesce(r.category, 'অন্যান্য'), 'reads', count(*), 'readers', count(distinct r.visitor),
+          'avg_read', coalesce(round(avg(r.seconds) filter (where r.seconds > 0)), 0)) as x
+        from reads r group by coalesce(r.category, 'অন্যান্য')) t),
+    'monthly', (select coalesce(jsonb_agg(jsonb_build_object('month', to_char(m.month, 'YYYY-MM'), 'visitors', coalesce(a.visitors, 0), 'views', coalesce(a.views, 0)) order by m.month), '[]')
+      from (select generate_series(date_trunc('month', p_to::timestamp) - interval '11 months', date_trunc('month', p_to::timestamp), interval '1 month')::date as month) m
+      left join (
+        select date_trunc('month', pv.at at time zone 'Asia/Dhaka')::date as month, count(distinct visitor) as visitors, count(*) as views
+        from public.page_views pv
+        where pv.at >= ((date_trunc('month', p_to::timestamp) - interval '11 months') at time zone 'Asia/Dhaka')
+          and pv.at < ((date_trunc('month', p_to::timestamp) + interval '1 month') at time zone 'Asia/Dhaka')
+        group by 1) a using (month))
+  ) into result;
+  return result;
+end;
+$$;
+revoke all on function public.analytics_summary(date, date) from public;
+grant execute on function public.analytics_summary(date, date) to authenticated;
+
+revoke execute on function public.analytics_summary(date, date) from anon;

@@ -222,10 +222,28 @@ addEventListener('load', fitSoon);
 document.fonts?.ready.then(fitSoon);
 document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.hero-main')) fitSoon(); }, true);
 
-/* সংবাদ খুললে পড়ার সংখ্যা গোনা; অ্যাডমিন বা লোড হওয়ার আগে নয় */
-function countView(page, id) {
-  if (page === 'news' && id && id !== 'lead' && !loading()) Live.bumpView(id);
+/* পাঠক গোনা: প্রতিটা পাতা খোলা এক ভিজিট; পাতা সামনে খোলা থাকার সময়টুকুই পড়ার সময় */
+const reader = { key: null, id: null, ms: 0, since: 0, sent: 0 };
+function readerFlush(leaving) {
+  if (!reader.key) return;
+  if (reader.since) { reader.ms += performance.now() - reader.since; reader.since = document.visibilityState === 'visible' && !leaving ? performance.now() : 0; }
+  const sec = Math.round(reader.ms / 1000);
+  if (reader.id && sec > reader.sent) { reader.sent = sec; Live.trackTime(reader.id, sec, leaving); }
 }
+function countView(page, arg) {
+  if (loading()) return;
+  const key = location.pathname + location.search;
+  if (key === reader.key) return; // একই পাতা আবার আঁকা হলে নতুন ভিজিট নয়
+  readerFlush(false);
+  Object.assign(reader, { key, id: null, ms: 0, sent: 0, since: document.visibilityState === 'visible' ? performance.now() : 0 });
+  Live.track(key, page === 'news' && arg ? arg : null).then((id) => { if (reader.key === key) { reader.id = id; readerFlush(false); } });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') readerFlush(true);
+  else if (reader.key && !reader.since) reader.since = performance.now();
+});
+addEventListener('pagehide', () => readerFlush(true));
+setInterval(() => { if (document.visibilityState === 'visible') readerFlush(false); }, 30000);
 
 /* খোঁজ */
 function renderSearch(raw) {
@@ -328,7 +346,7 @@ function siteRender() {
 const view = $('#view');
 const TITLES = {
   'admin': 'ড্যাশবোর্ড', 'admin-new': 'নতুন ফটোকার্ড', 'admin-edit': 'ফটোকার্ড সম্পাদনা', 'admin-cards': 'সব ফটোকার্ড',
-  'admin-ticker': 'ব্রেকিং টিকার', 'admin-lead': 'প্রধান সংবাদ', 'admin-video': 'ভিডিও', 'admin-site': 'সাইট সেটিং',
+  'admin-ticker': 'ব্রেকিং টিকার', 'admin-lead': 'প্রধান সংবাদ', 'admin-video': 'ভিডিও', 'admin-site': 'সাইট সেটিং', 'admin-stats': 'অ্যানালিটিক্স',
 };
 let editingId = null;
 let editorOpen = false;
@@ -426,7 +444,7 @@ function vDashboard() {
 function cardTable(list) {
   if (!list.length) return `<div class="panel-b muted-sm">এখনো কোনো ফটোকার্ড নেই</div>`;
   const w = S.canWrite;
-  return `<div class="tbl-scroll"><table class="tbl"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th class="hide-sm">পড়া</th><th>অবস্থা</th><th></th></tr></thead><tbody>
+  return `<div class="tbl-scroll"><table class="tbl tbl-cards"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th class="hide-sm">পড়া</th><th>অবস্থা</th><th></th></tr></thead><tbody>
     ${list.map((c) => `<tr data-id="${esc(c.id)}">
       <td class="c-th"><canvas class="thumb" data-card="${esc(c.id)}"></canvas></td>
       <td class="c-h"><div class="h">${esc(c.headline)}</div></td>
@@ -752,6 +770,169 @@ function vSite() {
   if (r) r.onclick = () => confirmClick(r, 'সব বদলে যাবে, আবার চাপুন', async () => { if (await Live.resetDemo()) { toast('ডেমো কনটেন্ট ফিরেছে'); vSite(); } });
 }
 
+/* ================= অ্যানালিটিক্স ================= */
+// দিন ধরা হয় বাংলাদেশ সময়ে, ডেটাবেসের হিসাবের সাথে মিলিয়ে
+const dhakaDay = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const BN_MON_S = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+const dayLabel = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${bn(d)} ${BN_MON_S[m - 1]}`; };
+const monLabel = (ym) => { const [y, m] = ym.split('-').map(Number); return `${BN_MON_S[m - 1]} ${bn(String(y).slice(2))}`; };
+const hourLabel = (h) => { const p = h < 4 ? 'রাত' : h < 6 ? 'ভোর' : h < 12 ? 'সকাল' : h < 15 ? 'দুপুর' : h < 18 ? 'বিকেল' : h < 20 ? 'সন্ধ্যা' : 'রাত'; return `${p} ${bn(h % 12 || 12)}টা`; };
+const fmtSec = (s) => { s = Math.round(s || 0); const m = Math.floor(s / 60), r = s % 60; return m ? `${bn(m)} মি${r ? ' ' + bn(r) + ' সে' : ''}` : `${bn(r)} সে`; };
+const fmtNum = (n) => bn(Number(n || 0).toLocaleString('en-IN'));
+
+const PRESETS = [['today', 'আজ'], ['yday', 'গতকাল'], ['7', '৭ দিন'], ['30', '৩০ দিন'], ['month', 'এই মাস']];
+function presetRange(k) {
+  const t = dhakaDay();
+  if (k === 'today') return [t, t];
+  if (k === 'yday') { const y = addDays(t, -1); return [y, y]; }
+  if (k === '30') return [addDays(t, -29), t];
+  if (k === 'month') return [t.slice(0, 8) + '01', t];
+  return [addDays(t, -6), t];
+}
+let statRange = null, statSeq = 0;
+
+function vStats() {
+  if (!statRange) { const [from, to] = presetRange('7'); statRange = { from, to, preset: '7' }; }
+  const today = dhakaDay(), r = statRange;
+  view.innerHTML = notices() + `<div class="an">
+    <div class="panel an-filters">
+      <div class="chips" role="group" aria-label="সময় বাছুন">${PRESETS.map(([k, l]) => `<button type="button" class="chip${r.preset === k ? ' on' : ''}" data-p="${k}" aria-pressed="${r.preset === k}">${l}</button>`).join('')}</div>
+      <div class="an-dates">
+        <label class="an-date"><span>থেকে</span><input class="input" type="date" id="anFrom" value="${r.from}" max="${today}"></label>
+        <label class="an-date"><span>পর্যন্ত</span><input class="input" type="date" id="anTo" value="${r.to}" max="${today}"></label>
+      </div>
+    </div>
+    <div id="anBody"><div class="panel panel-b gate-wait" role="status"><span class="spin" aria-hidden="true"></span>হিসাব আনা হচ্ছে…</div></div>
+  </div>`;
+  bindNotices();
+  view.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { const [from, to] = presetRange(b.dataset.p); statRange = { from, to, preset: b.dataset.p }; vStats(); }));
+  const onDate = () => {
+    let from = $('#anFrom').value, to = $('#anTo').value;
+    if (!from || !to) return;
+    if (from > to) [from, to] = [to, from];
+    if (to > today) to = today;
+    if (from < addDays(to, -366)) from = addDays(to, -366);
+    statRange = { from, to, preset: null }; vStats();
+  };
+  $('#anFrom').onchange = onDate; $('#anTo').onchange = onDate;
+  loadStats(r);
+}
+
+async function loadStats(r) {
+  const seq = ++statSeq;
+  const res = await Live.analytics(r.from, r.to);
+  const box = $('#anBody');
+  if (seq !== statSeq || !box) return;
+  if (res.error) { box.innerHTML = `<div class="panel panel-b muted-sm">${esc(res.error)}</div>`; return; }
+  box.innerHTML = statsHTML(res.data, r);
+  drawThumbs();
+  bindTips(box);
+}
+
+// একটা রঙের খাড়া বার চার্ট; প্রতিটা বারে হোভার/ফোকাসে বিস্তারিত, আর টেবিল আকারে দেখার সুযোগ
+function barChart(rows, { label, value, tip, every = 1, caption }) {
+  const max = Math.max(1, ...rows.map(value));
+  const nice = (() => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => v >= max) || max; })();
+  const ticks = [nice, nice / 2, 0];
+  return `<div class="bc" style="--n:${rows.length}">
+    <div class="bc-y" aria-hidden="true">${ticks.map((t) => `<span>${bn(Math.round(t) === t ? t : t.toFixed(1))}</span>`).join('')}</div>
+    <div class="bc-plot">
+      <div class="bc-grid" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="bc-bars">${rows.map((d) => `<div class="bc-col" tabindex="0" data-tip="${esc(tip(d))}" aria-label="${esc(tip(d))}"><i style="height:${(value(d) / nice) * 100}%"></i></div>`).join('')}</div>
+      <div class="bc-x" aria-hidden="true">${rows.map((d, i) => `<span>${i % every === 0 ? esc(label(d)) : ''}</span>`).join('')}</div>
+    </div>
+  </div>
+  <details class="bc-table"><summary>টেবিলে দেখুন</summary><table class="tbl"><thead><tr><th>${caption[0]}</th><th>${caption[1]}</th></tr></thead><tbody>${rows.map((d) => `<tr><td>${esc(label(d))}</td><td class="num">${fmtNum(value(d))}</td></tr>`).join('')}</tbody></table></details>`;
+}
+
+function statsHTML(d, r) {
+  const t = d.totals || {}, cats = d.categories || [], top = d.cards || [], daily = d.daily || [], hourly = d.hourly || [], monthly = d.monthly || [];
+  const one = r.from === r.to;
+  const span = one ? dayLabel(r.from) : `${dayLabel(r.from)} থেকে ${dayLabel(r.to)}`;
+  const cardOf = (id) => (id === 'lead' ? { id, headline: S.lead?.title || 'প্রধান সংবাদ', category: 'প্রধান সংবাদ' } : S.cards.find((c) => c.id === id));
+
+  // সারসংক্ষেপ: সংখ্যা থেকে সোজা কথায়
+  const notes = [];
+  if (!t.views) notes.push('এই সময়ে সাইটে কোনো ভিজিট রেকর্ড হয়নি। পাঠক আসা শুরু হলে এখানে হিসাব দেখাবে।');
+  else {
+    notes.push(`${span}: ${fmtNum(t.visitors)} জন ভিজিটর সাইটে এসেছেন, মোট ${fmtNum(t.views)} বার পাতা খুলেছেন। ${t.reads ? `সংবাদ পড়া হয়েছে ${fmtNum(t.reads)} বার।` : ''}`);
+    if (!one && daily.length > 1) {
+      const best = daily.reduce((a, b) => (b.visitors > a.visitors ? b : a));
+      if (best.visitors) notes.push(`সবচেয়ে বেশি ভিজিটর এসেছেন ${dayLabel(best.day)}, ${fmtNum(best.visitors)} জন।`);
+    }
+    const hot = hourly.reduce((a, b) => (b.views > a.views ? b : a), { views: 0 });
+    if (hot.views) notes.push(`পাঠক সবচেয়ে বেশি আসেন ${hourLabel(hot.hour)} থেকে ঘণ্টাখানেক।`);
+    if (cats.length) {
+      const c0 = cats[0], share = t.reads ? Math.round((c0.reads / t.reads) * 100) : 0;
+      notes.push(`সবচেয়ে বেশি পড়া বিভাগ ${c0.category}: ${fmtNum(c0.reads)} বার (মোট পড়ার ${bn(share)}%)।`);
+      const timed = cats.filter((c) => c.avg_read > 0);
+      if (timed.length) { const c1 = timed.reduce((a, b) => (b.avg_read > a.avg_read ? b : a)); notes.push(`পাঠকেরা সবচেয়ে বেশি সময় দিয়ে পড়েন ${c1.category} বিভাগ, গড়ে ${fmtSec(c1.avg_read)}।`); }
+    }
+    if (top.length) { const c = cardOf(top[0].id); if (c) notes.push(`সেরা ফটোকার্ড: “${c.headline}”, ${fmtNum(top[0].reads)} বার পড়া, ${fmtNum(top[0].readers)} জন পাঠক।`); }
+  }
+
+  const catMax = Math.max(1, ...cats.map((c) => c.reads));
+  return `
+    <div class="stats">
+      <div class="panel stat"><div class="stat-l">ভিজিটর</div><div class="stat-v num">${fmtNum(t.visitors)}</div><div class="stat-c">আলাদা আলাদা পাঠক</div></div>
+      <div class="panel stat"><div class="stat-l">পাতা দেখা</div><div class="stat-v num">${fmtNum(t.views)}</div><div class="stat-c">সব পাতা মিলিয়ে</div></div>
+      <div class="panel stat"><div class="stat-l">সংবাদ পড়া</div><div class="stat-v num">${fmtNum(t.reads)}</div><div class="stat-c">${fmtNum(t.readers)} জন পাঠক</div></div>
+      <div class="panel stat"><div class="stat-l">গড় পড়ার সময়</div><div class="stat-v num">${fmtSec(t.avg_read)}</div><div class="stat-c">প্রতিটা সংবাদে</div></div>
+    </div>
+
+    <section class="panel an-sum"><div class="panel-h"><h2>সারসংক্ষেপ</h2><span class="muted-sm">${esc(span)}</span></div>
+      <ul class="panel-b">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>
+
+    <div class="an-grid">
+      ${one ? '' : `<section class="panel"><div class="panel-h"><h2>দৈনিক ভিজিটর</h2><span class="muted-sm">${esc(span)}</span></div><div class="panel-b">
+        ${barChart(daily, { label: (x) => dayLabel(x.day), value: (x) => x.visitors, every: Math.ceil(daily.length / 8), caption: ['দিন', 'ভিজিটর'],
+          tip: (x) => `${dayLabel(x.day)}: ${fmtNum(x.visitors)} ভিজিটর · ${fmtNum(x.views)} পাতা দেখা · ${fmtNum(x.reads)} বার পড়া` })}</div></section>`}
+      <section class="panel"><div class="panel-h"><h2>কোন সময়ে পাঠক বেশি</h2><span class="muted-sm">ঘণ্টা অনুযায়ী পাতা দেখা</span></div><div class="panel-b">
+        ${barChart(hourly, { label: (x) => bn(x.hour), value: (x) => x.views, every: 3, caption: ['ঘণ্টা', 'পাতা দেখা'],
+          tip: (x) => `${hourLabel(x.hour)}: ${fmtNum(x.views)} বার পাতা দেখা` })}</div></section>
+      <section class="panel"><div class="panel-h"><h2>মাসিক ভিজিটর</h2><span class="muted-sm">শেষ ১২ মাস</span></div><div class="panel-b">
+        ${barChart(monthly, { label: (x) => monLabel(x.month), value: (x) => x.visitors, every: 2, caption: ['মাস', 'ভিজিটর'],
+          tip: (x) => `${monLabel(x.month)}: ${fmtNum(x.visitors)} ভিজিটর · ${fmtNum(x.views)} পাতা দেখা` })}</div></section>
+      <section class="panel"><div class="panel-h"><h2>বিভাগ অনুযায়ী</h2><span class="muted-sm">পড়া আর গড় সময়</span></div><div class="panel-b">
+        ${cats.length ? `<ul class="hb">${cats.map((c) => `<li tabindex="0" data-tip="${esc(`${c.category}: ${fmtNum(c.reads)} বার পড়া, ${fmtNum(c.readers)} জন পাঠক, গড়ে ${fmtSec(c.avg_read)}`)}">
+          <span class="hb-l">${esc(c.category)}</span><span class="hb-bar"><i style="width:${(c.reads / catMax) * 100}%"></i></span>
+          <span class="hb-v num">${fmtNum(c.reads)}<small>গড় ${fmtSec(c.avg_read)}</small></span></li>`).join('')}</ul>` : '<p class="muted-sm">এই সময়ে কোনো সংবাদ পড়া হয়নি</p>'}
+      </div></section>
+    </div>
+
+    <section class="panel"><div class="panel-h"><h2>সেরা ফটোকার্ড</h2><span class="muted-sm">সবচেয়ে বেশি পড়া, ${esc(span)}</span></div>
+      ${top.length ? `<div class="tbl-scroll"><table class="tbl an-top"><thead><tr><th>#</th><th class="c-th"></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th>পড়া</th><th class="hide-sm">পাঠক</th><th>গড় সময়</th></tr></thead><tbody>
+        ${top.map((x, i) => { const c = cardOf(x.id); return `<tr>
+          <td class="num rank-n">${bn(i + 1)}</td>
+          <td class="c-th">${c && x.id !== 'lead' ? `<canvas class="thumb" data-card="${esc(x.id)}"></canvas>` : ''}</td>
+          <td><div class="h">${esc(c ? c.headline : 'মুছে ফেলা সংবাদ')}</div></td>
+          <td class="hide-sm"><span class="cat">${esc(x.category || (c && c.category) || '')}</span></td>
+          <td class="num">${fmtNum(x.reads)}</td><td class="num hide-sm">${fmtNum(x.readers)}</td><td class="num">${fmtSec(x.avg_read)}</td></tr>`; }).join('')}
+      </tbody></table></div>` : '<p class="panel-b muted-sm">এই সময়ে কোনো সংবাদ পড়া হয়নি</p>'}
+    </section>
+    <p class="muted-sm an-note">ভিজিটর গোনা হয় ব্রাউজার ধরে; নাম, ইমেইল বা IP রাখা হয় না। পড়ার সময় মানে সংবাদের পাতা সামনে খোলা থাকার সময়।</p>`;
+}
+
+// চার্টের টুলটিপ: মাউস রাখলে বা কিবোর্ডে ফোকাস করলে
+function bindTips(root) {
+  let tip = $('#anTip');
+  if (!tip) { tip = document.createElement('div'); tip.id = 'anTip'; tip.className = 'an-tip'; tip.hidden = true; document.body.appendChild(tip); }
+  const show = (el) => {
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    const b = el.getBoundingClientRect(), w = tip.offsetWidth;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width / 2 - w / 2)) + 'px';
+    tip.style.top = Math.max(8, b.top - tip.offsetHeight - 8) + 'px';
+  };
+  addEventListener('scroll', () => (tip.hidden = true), { passive: true, once: true });
+  root.querySelectorAll('[data-tip]').forEach((el) => {
+    el.addEventListener('mouseenter', () => show(el));
+    el.addEventListener('focus', () => show(el));
+    el.addEventListener('mouseleave', () => (tip.hidden = true));
+    el.addEventListener('blur', () => (tip.hidden = true));
+  });
+}
+
 function bindEyes(root) {
   root.querySelectorAll('[data-eye]').forEach((b) => (b.onclick = () => {
     const inp = document.getElementById(b.dataset.eye), show = inp.type === 'password';
@@ -835,7 +1016,7 @@ function adminRender(name) {
     return;
   }
   const views = { 'admin': vDashboard, 'admin-new': () => vEditor(), 'admin-edit': () => (editingId ? vEditor(editingId) : vCards()),
-    'admin-cards': vCards, 'admin-ticker': vTicker, 'admin-lead': vLead, 'admin-video': vVideo, 'admin-site': vSite };
+    'admin-cards': vCards, 'admin-ticker': vTicker, 'admin-lead': vLead, 'admin-video': vVideo, 'admin-site': vSite, 'admin-stats': vStats };
   (views[name] || vDashboard)();
   $('#barTitle').textContent = TITLES[name] || TITLES.admin;
   $('#navCount').textContent = bn(S.cards.length);
@@ -868,7 +1049,7 @@ function go(scroll = true) {
   $('#shell').hidden = !adm;
   editorOpen = false;
   chrome();
-  if (adm) { document.title = `অ্যাডমিন · ${S.settings.name}${S.settings.suffix}`; Live.ensureFull(); adminRender(route()); $('#side').classList.remove('open'); window.scrollTo(0, 0); return; }
+  if (adm) { readerFlush(false); reader.key = null; document.title = `অ্যাডমিন · ${S.settings.name}${S.settings.suffix}`; Live.ensureFull(); adminRender(route()); $('#side').classList.remove('open'); window.scrollTo(0, 0); return; }
   siteRender();
   if (!scroll) return;
   // প্রচ্ছদের ভেতরের অংশে গেলে সেখানে স্ক্রল, অন্য পাতায় উপরে

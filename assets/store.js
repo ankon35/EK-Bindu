@@ -185,7 +185,7 @@ const Live = (() => {
   async function startSupabase(cfg) {
     if (!window.supabase) await loadScript('/assets/vendor/supabase.js');
     sb = window.supabase.createClient(cfg.supabaseUrl.replace(/\/$/, ''), cfg.supabaseAnonKey);
-    if (pendingView) { const id = pendingView; pendingView = null; bumpView(id); }
+    if (pendingTrack) { const p = pendingTrack; pendingTrack = null; track(p.path, p.cardId).then(p.done); }
     await sbAuth();
     await sbLoad();
     sb.auth.onAuthStateChange((event) => {
@@ -195,7 +195,13 @@ const Live = (() => {
     });
     // অন্য কেউ পাবলিশ করলে সাথে সাথে আপডেট
     let t;
-    sb.channel('newscard').on('postgres_changes', { event: '*', schema: 'public' }, () => {
+    sb.channel('newscard').on('postgres_changes', { event: '*', schema: 'public' }, (p) => {
+      // কেউ সংবাদ পড়লে শুধু পড়ার সংখ্যা বদলায়; তার জন্য সব ডেটা আবার আনি না
+      if (p && p.table === 'cards' && p.eventType === 'UPDATE' && p.new) {
+        const c = cards.find((x) => x.id === p.new.id);
+        const same = (k) => JSON.stringify(c[k] ?? null) === JSON.stringify(p.new[k] ?? null);
+        if (c && 'body' in c && CARD_FIELDS.every(same)) { c.views = p.new.views; return; }
+      }
       clearTimeout(t); t = setTimeout(sbLoad, 400);
     }).subscribe();
   }
@@ -257,23 +263,68 @@ const Live = (() => {
     const body = structuredClone(site);
     return queue(() => db.doc('site/main').set(body)).then(() => true, onWriteError);
   }
-  // পাঠক সংবাদ খুললে পড়ার সংখ্যা এক বাড়ে। একই ব্রাউজারে ৬ ঘণ্টায় একবার
-  let pendingView = null;
-  function bumpView(id) {
-    // সার্ভারের ডেটা দিয়ে পাতা খোলে, Supabase সংযোগ একটু পরে তৈরি হয়; তখন পাঠাই
-    if (mode === 'supabase' && !sb) { pendingView = id; return; }
-    const KEY = 'nc_seen', now = Date.now();
+  // ---------- পাঠক গোনা ----------
+  // ব্রাউজারে একটা এলোমেলো আইডি; নাম, ইমেইল বা IP কিছুই নয়
+  function visitorId() {
+    let v = '';
+    try { v = localStorage.getItem('nc_vid') || ''; } catch {}
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(v)) {
+      v = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+      try { localStorage.setItem('nc_vid', v); } catch {}
+    }
+    return v;
+  }
+  const isBot = () => /bot|crawl|spider|slurp|lighthouse|bingpreview|facebookexternalhit|headless/i.test(navigator.userAgent || '');
+  // একই ব্রাউজারে একটা সংবাদ ৬ ঘণ্টায় একবারই "পড়া" হিসেবে গোনা হয়
+  function firstReadSoon(id) {
+    const now = Date.now(), H6 = 6 * 3600e3;
     let seen = {};
-    try { seen = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch {}
-    if (now - (seen[id] || 0) < 6 * 3600e3) return;
-    for (const k of Object.keys(seen)) if (now - seen[k] > 6 * 3600e3) delete seen[k];
-    seen[id] = now;
-    try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch {}
-    const c = cards.find((x) => x.id === id && x.status === 'published');
-    if (!c) return;
-    if (mode === 'supabase') { try { Promise.resolve(sb.rpc('bump_view', { card_id: id })).catch(() => {}); } catch {} return; }
-    c.views = (c.views || 0) + 1;
-    if (mode === 'local') persistLocal();
+    try { seen = JSON.parse(localStorage.getItem('nc_seen') || '{}') || {}; } catch {}
+    const fresh = now - (seen[id] || 0) >= H6;
+    for (const k of Object.keys(seen)) if (now - seen[k] > H6) delete seen[k];
+    if (fresh) seen[id] = now;
+    try { localStorage.setItem('nc_seen', JSON.stringify(seen)); } catch {}
+    return fresh;
+  }
+  let pendingTrack = null;
+  // পাতা খোলা লেখে; ফেরত দেয় সারির আইডি, পরে পড়ার সময় পাঠাতে
+  function track(path, cardId) {
+    if (isBot()) return Promise.resolve(null);
+    // সার্ভারের ডেটা দিয়ে পাতা খোলে, Supabase সংযোগ একটু পরে তৈরি হয়; তখন পাঠাই
+    if (mode === 'supabase' && !sb) {
+      if (pendingTrack) pendingTrack.done(null);
+      return new Promise((done) => { pendingTrack = { path, cardId, done }; });
+    }
+    const bump = !!cardId && cardId !== 'lead' && firstReadSoon(cardId);
+    if (mode === 'supabase') {
+      return Promise.resolve().then(() => sb.rpc('track_view', { p_visitor: visitorId(), p_path: path, p_card: cardId || null, p_bump: bump }))
+        .then((r) => (r && !r.error && typeof r.data === 'number' ? r.data : null), () => null);
+    }
+    const c = bump && cards.find((x) => x.id === cardId && x.status === 'published');
+    if (c) { c.views = (c.views || 0) + 1; if (mode === 'local') persistLocal(); }
+    return Promise.resolve(null);
+  }
+  // পাতা বন্ধ হওয়ার মুহূর্তেও পৌঁছায় (keepalive)
+  function trackTime(id, seconds, leaving) {
+    if (!id || mode !== 'supabase' || !sb) return;
+    const args = { p_id: id, p_visitor: visitorId(), p_seconds: Math.max(0, Math.min(1800, Math.round(seconds))) };
+    const cfg = sbConfig();
+    if (leaving && cfg) {
+      fetch(cfg.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/track_time', { method: 'POST', keepalive: true,
+        headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args) }).catch(() => {});
+      return;
+    }
+    Promise.resolve().then(() => sb.rpc('track_time', args)).catch(() => {});
+  }
+  // অ্যাডমিনের অ্যানালিটিক্স: শুধু Supabase মোডে, শুধু অ্যাডমিন
+  async function analytics(from, to) {
+    if (mode !== 'supabase' || !sb) return { error: 'অ্যানালিটিক্স শুধু আসল ডেটাবেসে চলে' };
+    try {
+      const r = await sb.rpc('analytics_summary', { p_from: from, p_to: to });
+      if (r.error) return { error: r.error.message === 'not allowed' ? 'শুধু অ্যাডমিন দেখতে পারেন' : 'হিসাব আনা যায়নি' };
+      return { data: r.data };
+    } catch { return { error: 'হিসাব আনা যায়নি' }; }
   }
   async function saveCard(card) {
     const i = cards.findIndex((c) => c.id === card.id);
@@ -371,7 +422,7 @@ const Live = (() => {
   }
 
   return { init, ensureFull, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
-    saveSite, saveCard, deleteCard, bumpView, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
+    saveSite, saveCard, deleteCard, track, trackTime, analytics, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
 
