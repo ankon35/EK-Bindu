@@ -229,8 +229,11 @@ export function adsTxt(raw) {
 }
 
 // অ্যাডমিন আর ডেটা না পেলে: খালি কাঠামো, ব্রাউজার নিজে ডেটা আনে
-export function shell({ title, robots = 'noindex, nofollow' }) {
-  return TEMPLATE.replaceAll('__V__', VERSION)
+export function shell({ title, robots = 'noindex, nofollow', admin = false }) {
+  let h = TEMPLATE;
+  // অ্যাডমিন: প্রথমেই শুধু লগইনের ফাঁকা পর্দা, সাইট বা ড্যাশবোর্ড এক মুহূর্তের জন্যও নয়
+  if (admin) h = h.replace('<div class="site" id="site">', '<div class="site" id="site" hidden>').replace('<div class="shell" id="shell" hidden>', '<div class="shell gate" id="shell">');
+  return h.replaceAll('__V__', VERSION)
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
     .replace('<!--seo-->', `<meta name="robots" content="${robots}">`)
     .replace('<!--data-->', '')

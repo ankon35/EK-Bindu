@@ -795,9 +795,13 @@ function bindPwPanel() {
   };
 }
 
+const gateBrand = () => `<a class="gate-brand" href="/" aria-label="সাইটে ফিরুন">${$('.brand-mark').outerHTML}<span class="brand-word">${esc(S.settings.name)}<b>${esc(S.settings.suffix)}</b></span></a>`;
+function vGateWait() {
+  view.innerHTML = `<div class="login">${gateBrand()}<div class="panel panel-b gate-wait" role="status"><span class="spin" aria-hidden="true"></span>যাচাই হচ্ছে…</div></div>`;
+}
 function vLogin() {
   editorOpen = true; // লেখার সময় লাইভ আপডেটে ফর্ম মুছে না যায়
-  view.innerHTML = `<div class="login"><form class="panel panel-b form" id="lg" autocomplete="on">
+  view.innerHTML = `<div class="login">${gateBrand()}<form class="panel panel-b form" id="lg" autocomplete="on">
     <div class="login-head"><span class="login-ic">${icon('lock', 20)}</span><div><h2 class="login-t">অ্যাডমিন প্যানেল</h2><p class="muted-sm">ঢুকতে পাসওয়ার্ড দিন</p></div></div>
     <input type="text" name="username" value="admin" autocomplete="username" hidden>
     <div class="field"><label for="lp">পাসওয়ার্ড</label>
@@ -805,7 +809,7 @@ function vLogin() {
       <button type="button" class="pw-eye" aria-label="পাসওয়ার্ড দেখুন" data-eye="lp">${icon('eye', 16)}</button></div></div>
     <p class="login-err" id="lerr" role="alert" hidden></p>
     <button class="btn btn-accent login-btn">ঢুকুন</button>
-  </form></div>`;
+  </form><a class="gate-back muted-sm" href="/">← সাইটে ফিরুন</a></div>`;
   const f = $('#lg');
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -819,6 +823,10 @@ function vLogin() {
 }
 
 function adminRender(name) {
+  // লগইন না করা পর্যন্ত, বা লগইন আছে কি না জানার আগে, শুধু লগইনের পর্দা; ড্যাশবোর্ডের কিছুই নয়
+  const gate = S.needsLogin || S.mode === 'loading';
+  $('#shell').classList.toggle('gate', gate);
+  if (gate && !S.needsLogin) { vGateWait(); return; }
   if (S.needsLogin) {
     vLogin();
     $('#barTitle').textContent = 'অ্যাডমিন লগইন';
