@@ -109,8 +109,8 @@ const Live = (() => {
   const queue = (fn) => (writing = writing.then(fn, fn));
 
   // ---------- supabase ----------
-  const CARD_FIELDS = ['id', 'status', 'category', 'frame', 'breaking', 'headline', 'tagline', 'body', 'image', 'date', 'shares'];
-  const toRow = (c) => Object.fromEntries(CARD_FIELDS.map((k) => [k, c[k] ?? (k === 'breaking' ? false : k === 'shares' ? 0 : '')]));
+  const CARD_FIELDS = ['id', 'status', 'category', 'frame', 'breaking', 'trending', 'headline', 'tagline', 'body', 'image', 'date', 'shares'];
+  const toRow = (c) => Object.fromEntries(CARD_FIELDS.map((k) => [k, c[k] ?? (k === 'breaking' || k === 'trending' ? false : k === 'shares' ? 0 : '')]));
   const leadToRow = (l) => ({ id: 1, category: l.category || '', label: l.label || '', title: l.title || '', summary: l.summary || '',
     body: l.body || '', image: l.image || '', author: l.author || '', updated_label: l.updated || 'এইমাত্র' });
   const sbConfig = () => {
@@ -155,7 +155,7 @@ const Live = (() => {
         sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),
-        sb.from('cards').select(CARD_FIELDS.join(',') + ',updated_at').order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
+        sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at').order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
       ]);
       [st, ld, tk, vd, cd].forEach(sbOk);
       sbApply({ settings: st.data, lead: ld.data, ticker: tk.data, videos: vd.data, cards: cd.data });
@@ -185,6 +185,7 @@ const Live = (() => {
   async function startSupabase(cfg) {
     if (!window.supabase) await loadScript('/assets/vendor/supabase.js');
     sb = window.supabase.createClient(cfg.supabaseUrl.replace(/\/$/, ''), cfg.supabaseAnonKey);
+    if (pendingView) { const id = pendingView; pendingView = null; bumpView(id); }
     await sbAuth();
     await sbLoad();
     sb.auth.onAuthStateChange((event) => {
@@ -255,6 +256,24 @@ const Live = (() => {
     if (mode === 'supabase') return queue(() => sbSaveSite(patch)).then(() => true, onWriteError);
     const body = structuredClone(site);
     return queue(() => db.doc('site/main').set(body)).then(() => true, onWriteError);
+  }
+  // পাঠক সংবাদ খুললে পড়ার সংখ্যা এক বাড়ে। একই ব্রাউজারে ৬ ঘণ্টায় একবার
+  let pendingView = null;
+  function bumpView(id) {
+    // সার্ভারের ডেটা দিয়ে পাতা খোলে, Supabase সংযোগ একটু পরে তৈরি হয়; তখন পাঠাই
+    if (mode === 'supabase' && !sb) { pendingView = id; return; }
+    const KEY = 'nc_seen', now = Date.now();
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch {}
+    if (now - (seen[id] || 0) < 6 * 3600e3) return;
+    for (const k of Object.keys(seen)) if (now - seen[k] > 6 * 3600e3) delete seen[k];
+    seen[id] = now;
+    try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch {}
+    const c = cards.find((x) => x.id === id && x.status === 'published');
+    if (!c) return;
+    if (mode === 'supabase') { try { Promise.resolve(sb.rpc('bump_view', { card_id: id })).catch(() => {}); } catch {} return; }
+    c.views = (c.views || 0) + 1;
+    if (mode === 'local') persistLocal();
   }
   async function saveCard(card) {
     const i = cards.findIndex((c) => c.id === card.id);
@@ -352,7 +371,7 @@ const Live = (() => {
   }
 
   return { init, ensureFull, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
-    saveSite, saveCard, deleteCard, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
+    saveSite, saveCard, deleteCard, bumpView, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
 

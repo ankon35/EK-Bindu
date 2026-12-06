@@ -21,7 +21,7 @@ const VERSION = (process.env.VERCEL_GIT_COMMIT_SHA || 'dev').slice(0, 8);
 /* ---------- ডেটা ---------- */
 const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SB_KEY = process.env.SUPABASE_ANON_KEY || '';
-const CARD_COLS = 'id,status,category,frame,breaking,headline,tagline,body,image,date,shares,updated_at';
+const CARD_COLS = 'id,status,category,frame,breaking,trending,headline,tagline,body,image,date,shares,views,updated_at';
 
 async function sbGet(q) {
   const r = await fetch(`${SB_URL}/rest/v1/${q}`, {

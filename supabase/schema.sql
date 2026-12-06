@@ -102,6 +102,11 @@ create table if not exists public.cards (
   updated_at timestamptz not null default now()
 );
 create index if not exists cards_status_date_idx on public.cards (status, date desc);
+-- পড়ার সংখ্যা আর অ্যাডমিনের "আলোচিত" সুইচ
+alter table public.cards add column if not exists views integer not null default 0;
+alter table public.cards add column if not exists trending boolean not null default false;
+alter table public.cards drop constraint if exists cards_views_check;
+alter table public.cards add constraint cards_views_check check (views >= 0);
 
 -- updated_at নিজে থেকে বদলায়
 create or replace function public.touch_updated_at()
@@ -110,6 +115,10 @@ language plpgsql
 set search_path = public
 as $$
 begin
+  -- শুধু পড়ার সংখ্যা বাড়লে সংবাদটা "হালনাগাদ" হয়নি
+  if tg_table_name = 'cards' and (to_jsonb(new) - 'views' - 'updated_at') = (to_jsonb(old) - 'views' - 'updated_at') then
+    return new;
+  end if;
   new.updated_at := now();
   return new;
 end;
@@ -302,3 +311,15 @@ end;
 $$;
 revoke all on function public.change_admin_password(text, text) from public, anon;
 grant execute on function public.change_admin_password(text, text) to authenticated;
+
+-- পাঠক একটা সংবাদ খুললে পড়ার সংখ্যা এক বাড়ে। শুধু প্রকাশিত কার্ডে, আর কিছু বদলায় না
+create or replace function public.bump_view(card_id text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.cards set views = views + 1 where id = card_id and status = 'published';
+$$;
+revoke all on function public.bump_view(text) from public;
+grant execute on function public.bump_view(text) to anon, authenticated;

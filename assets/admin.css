@@ -72,6 +72,7 @@
 .shell .status.pub { color: var(--text); }
 .shell .status.pub::before { background: var(--ok); }
 .shell .status.draft { color: var(--muted); }
+.shell .hot-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
 
 
 /* এডিটর */
@@ -118,6 +119,7 @@
 .shell .tog input:focus-visible + span { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .shell .sub-opt { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: -8px; padding-left: 4px; }
 .shell .sub-opt input { accent-color: var(--accent); }
+.shell .sub-opt[hidden] { display: none; }
 .shell .actions { display: flex; gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
 .shell .actions .btn { height: 40px; }
 .shell .actions .btn-accent { margin-left: auto; padding: 0 20px; }

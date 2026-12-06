@@ -43,12 +43,15 @@ const View = (() => {
     return `<span class="thumb text${quote ? '' : ' mark'}" style="background:${frameOf(c)};color:${ink}">${quote ? '“' : mark}</span>`;
   }
 
+  // কতবার পড়া হয়েছে; শূন্য হলে কিছু লেখা হয় না
+  const readLabel = (c) => ((c.views || 0) > 0 ? `${bnCount(c.views)} বার পড়া` : '');
+
   function card(c, canDl) {
     return `
     <article class="pc" data-id="${esc(c.id)}">
       <a class="pc-img" href="${path.news(c.id)}"><span class="sr-only">${esc(c.headline)}</span><canvas aria-hidden="true"></canvas></a>
       <div class="pc-foot">
-        <span class="shares num">${bnCount(c.shares || 0)} শেয়ার</span>
+        <span class="shares num">${readLabel(c)}</span>
         <button class="btn btn-ghost btn-sm icon-btn" data-copy aria-label="শিরোনাম কপি" title="শিরোনাম কপি">${icon('copy', 16)}</button>
         ${canDl ? `<button class="btn btn-ghost btn-sm icon-btn" data-dl aria-label="ফটোকার্ড ডাউনলোড" title="ফটোকার্ড ডাউনলোড">${icon('download', 16)}</button>` : ''}
       </div>
@@ -141,18 +144,23 @@ const View = (() => {
       ${thumb(c, ssr)}
     </a></li>`).join('') || '<li class="muted-sm">এখনো কিছু প্রকাশ হয়নি</li>';
 
-  // ব্রেকিং নিউজের নিচের ফাঁকা জায়গায়: সবচেয়ে বেশি শেয়ার হওয়া কয়েকটা, বড় খবরটা বাদে
+  // আলোচিত: অ্যাডমিনে যেগুলো "আলোচিত" চালু সেগুলো আগে, বাকি জায়গা সবচেয়ে বেশি পড়া দিয়ে ভরে
+  const byReads = (a, b) => (b.views || 0) - (a.views || 0) || byDate(a, b);
+  const trending = (pub, skip, n = 4) => {
+    const rest = pub.filter((c) => c.id !== skip);
+    return [...rest.filter((c) => c.trending).sort(byReads), ...rest.filter((c) => !c.trending).sort(byReads)].slice(0, n);
+  };
   function heroMore(pub, skip, ssr) {
-    const list = [...pub].filter((c) => c.id !== skip).sort((a, b) => (b.shares || 0) - (a.shares || 0)).slice(0, 4);
+    const list = trending(pub, skip);
     if (!list.length) return '';
     return `<div class="col-head"><h2>আলোচিত সংবাদ</h2></div>
       <ol class="hm-list">${list.map((c) => `
-        <li><a href="${path.news(c.id)}">${thumb(c, ssr)}<span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnCount(c.shares || 0)} শেয়ার</span></span></a></li>`).join('')}</ol>`;
+        <li><a href="${path.news(c.id)}">${thumb(c, ssr)}<span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${readLabel(c) || bnDate(c.date)}</span></span></a></li>`).join('')}</ol>`;
   }
 
-  const most = (pub) => [...pub].sort((a, b) => (b.shares || 0) - (a.shares || 0)).slice(0, 5).map((c, i) => `
+  const most = (pub) => trending(pub, null, 5).map((c, i) => `
     <li><a href="${path.news(c.id)}"><span class="rank num">${bn(i + 1)}</span>
-      <span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${esc(c.category)} · ${bnCount(c.shares || 0)} শেয়ার</span></span>
+      <span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${esc(c.category)}${readLabel(c) ? ' · ' + readLabel(c) : ''}</span></span>
     </a></li>`).join('');
 
   const videos = (list) => list.slice(0, 6).map((v) => `
@@ -205,7 +213,7 @@ const View = (() => {
         <h1>${esc(d.title)}</h1>
         <div class="byline">
           ${d.by ? `<span>${esc(d.by)}</span>` : ''}${d.date ? `<time class="num" datetime="${esc(d.date)}">${esc(d.when)}</time>` : `<span class="num">${esc(d.when)}</span>`}
-          ${card ? `<span class="num">${bnCount(card.shares || 0)} শেয়ার</span>` : ''}
+          ${card && readLabel(card) ? `<span class="num">${readLabel(card)}</span>` : ''}
           <span class="actions"><button class="btn btn-ghost btn-sm" data-copy-title>${icon('copy', 16)}শিরোনাম কপি</button></span>
         </div>
         ${d.img ? `<figure>${pic(d.img, { alt: d.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 720px', ssr })}</figure>` : ''}
@@ -260,6 +268,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, heroMore, footAddr, credits, socialList, socials, headSocial, latest, most, videos,
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();

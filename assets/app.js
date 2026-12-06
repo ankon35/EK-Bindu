@@ -222,6 +222,11 @@ addEventListener('load', fitSoon);
 document.fonts?.ready.then(fitSoon);
 document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.hero-main')) fitSoon(); }, true);
 
+/* সংবাদ খুললে পড়ার সংখ্যা গোনা; অ্যাডমিন বা লোড হওয়ার আগে নয় */
+function countView(page, id) {
+  if (page === 'news' && id && id !== 'lead' && !loading()) Live.bumpView(id);
+}
+
 /* খোঁজ */
 function renderSearch(raw) {
   const q = View.meta(S, 'search', raw).q;
@@ -303,6 +308,7 @@ function siteRender() {
     if (d && !$('#story').hidden) bindStory($('#story'), d);
     startAds();
     fitLatest();
+    countView(page, arg);
     return;
   }
   siteChrome(page, arg);
@@ -315,6 +321,7 @@ function siteRender() {
   if (page === 'news') renderNews(arg);
   startAds();
   fitLatest();
+  countView(page, arg);
 }
 
 /* ================= অ্যাডমিন ================= */
@@ -393,14 +400,14 @@ function bindNotices() {
 function vDashboard() {
   const pub = S.cards.filter((c) => c.status === 'published');
   const drafts = S.cards.length - pub.length;
-  const shares = pub.reduce((a, c) => a + (c.shares || 0), 0);
+  const reads = pub.reduce((a, c) => a + (c.views || 0), 0);
   const today = pub.filter((c) => c.date === todayISO()).length;
   const recent = [...S.cards].sort((a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id)).slice(0, 5);
   view.innerHTML = notices() + `
     <div class="stats">
       <div class="panel stat"><div class="stat-l">প্রকাশিত ফটোকার্ড</div><div class="stat-v num">${bn(pub.length)}</div><div class="stat-c">আজ ${bn(today)}টি নতুন</div></div>
       <div class="panel stat"><div class="stat-l">খসড়া</div><div class="stat-v num">${bn(drafts)}</div><div class="stat-c">প্রকাশের অপেক্ষায়</div></div>
-      <div class="panel stat"><div class="stat-l">মোট শেয়ার</div><div class="stat-v num">${bnCount(shares).replace(/ (.+)$/, ' <small>$1</small>')}</div><div class="stat-c">প্রকাশিত কার্ডগুলোতে</div></div>
+      <div class="panel stat"><div class="stat-l">মোট পড়া</div><div class="stat-v num">${bnCount(reads).replace(/ (.+)$/, ' <small>$1</small>')}</div><div class="stat-c">প্রকাশিত সংবাদগুলো যতবার খোলা হয়েছে</div></div>
       <div class="panel stat"><div class="stat-l">টিকারে শিরোনাম</div><div class="stat-v num">${bn(S.ticker.length)}</div><div class="stat-c">এখন সাইটে চলছে</div></div>
     </div>
     <div class="dash">
@@ -419,13 +426,14 @@ function vDashboard() {
 function cardTable(list) {
   if (!list.length) return `<div class="panel-b muted-sm">এখনো কোনো ফটোকার্ড নেই</div>`;
   const w = S.canWrite;
-  return `<div class="tbl-scroll"><table class="tbl"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th>অবস্থা</th><th></th></tr></thead><tbody>
+  return `<div class="tbl-scroll"><table class="tbl"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th class="hide-sm">পড়া</th><th>অবস্থা</th><th></th></tr></thead><tbody>
     ${list.map((c) => `<tr data-id="${esc(c.id)}">
       <td class="c-th"><canvas class="thumb" data-card="${esc(c.id)}"></canvas></td>
       <td class="c-h"><div class="h">${esc(c.headline)}</div></td>
       <td class="hide-sm"><span class="cat"><i style="background:${(FRAMES[c.frame] || FRAMES.crimson).color}"></i>${esc(c.category)}</span></td>
       <td class="hide-sm muted-sm num c-date">${bnDate(c.date)}</td>
-      <td class="c-st"><span class="status ${c.status === 'published' ? 'pub' : 'draft'}">${c.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}</span></td>
+      <td class="hide-sm muted-sm num c-date">${bnCount(c.views || 0)}</td>
+      <td class="c-st"><span class="status ${c.status === 'published' ? 'pub' : 'draft'}">${c.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}</span>${c.trending ? '<span class="hot-tag">আলোচিত</span>' : ''}</td>
       <td class="c-act"><div class="row-act">${w ? `
         <button class="btn btn-ghost btn-sm" data-toggle>${c.status === 'published' ? 'সরিয়ে নিন' : 'পাবলিশ'}</button>
         <a class="btn btn-ghost btn-sm icon-btn" href="#admin-edit" data-edit="${esc(c.id)}" aria-label="সম্পাদনা">${icon('pencil', 16)}</a>
@@ -463,7 +471,7 @@ function vCards() {
 function vEditor(id) {
   const existing = id && S.cards.find((c) => c.id === id);
   const card = existing ? { ...existing } : {
-    id: Live.uid(), status: 'draft', category: 'জাতীয়', frame: 'crimson', breaking: false,
+    id: Live.uid(), status: 'draft', category: 'জাতীয়', frame: 'crimson', breaking: false, trending: false,
     headline: '', tagline: '', body: '', image: '', date: todayISO(), shares: 0,
   };
   editorOpen = true;
@@ -507,6 +515,10 @@ function vEditor(id) {
         <span><span class="switch-t">ব্রেকিং নিউজ</span><br><span class="switch-s">কার্ডে “ব্রেকিং নিউজ” লেবেল বসবে</span></span>
         <span class="tog"><input type="checkbox" name="breaking" ${card.breaking ? 'checked' : ''}><span></span></span>
       </label>
+      <label class="switch">
+        <span><span class="switch-t">আলোচিত সংবাদ</span><br><span class="switch-s">প্রচ্ছদের “আলোচিত সংবাদ” তালিকায় আগে বসবে। বন্ধ থাকলেও বেশি পড়া হলে তালিকায় আসতে পারে</span></span>
+        <span class="tog"><input type="checkbox" name="trending" ${card.trending ? 'checked' : ''}><span></span></span>
+      </label>
       <label class="sub-opt" id="tickerOpt" ${card.breaking ? '' : 'hidden'}><input type="checkbox" name="toTicker" ${existing ? '' : 'checked'}>পাবলিশ করলে শিরোনামটি টিকারেও যোগ হবে</label>
       <div class="actions">
         ${S.canWrite ? `<button type="button" class="btn" id="saveDraft">খসড়া সেভ</button>` : ''}
@@ -534,6 +546,7 @@ function vEditor(id) {
     card.date = f.date.value || todayISO();
     card.frame = f.frame.value;
     card.breaking = f.breaking.checked;
+    card.trending = f.trending.checked;
     $('#tickerOpt').hidden = !card.breaking;
     count(); redraw();
   };
