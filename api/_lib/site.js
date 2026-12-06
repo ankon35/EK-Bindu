@@ -119,7 +119,9 @@ export function renderPage({ raw, page, arg, base }) {
   const status = m.status || 200;
   const pageKind = status === 404 ? 'news' : page;
   const pub = View.published(st.cards);
-  const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: base + '/img/logo-512.png', width: 512, height: 512 } };
+  const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: base + '/img/logo-512.png', width: 512, height: 512 },
+    // ঠিকানা সাইট সেটিং থেকে, যা লেখা আছে হুবহু তাই
+    ...(s.location ? { address: { '@type': 'PostalAddress', streetAddress: s.location, addressCountry: 'BD' } } : {}) };
   const crumbs = (items) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList',
     itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: base + url })) });
 
@@ -135,6 +137,7 @@ export function renderPage({ raw, page, arg, base }) {
   h = fill(h, 'loc', esc(s.location + ', বাংলাদেশ'));
   h = fill(h, 'brandAbout', esc(s.about));
   h = fill(h, 'footAbout', esc(s.about));
+  h = fill(h, 'footLoc', esc(s.location));
   h = fill(h, 'year', bn(new Date().getFullYear()));
   h = fill(h, 'ticker', View.ticker(st.ticker));
   h = fill(h, 'catnav', View.catnav(pageKind, arg));

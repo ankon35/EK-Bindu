@@ -4,7 +4,7 @@
 -- =====================================================================
 
 insert into public.settings (id, name, suffix, about, url, location)
-values (1, E'নিউজকার্ড', E'২৪', E'ফটোকার্ড, প্রধান সংবাদ আর ভিডিও, এক জায়গায়', E'newscard24.com', E'ঢাকা')
+values (1, E'বুম মাল্টিমিডিয়া টিম', E'', E'ফটোকার্ড, প্রধান সংবাদ আর ভিডিও, এক জায়গায়', E'newscard24.com', E'House 254 & 255, Grihoshoili Mizan Tower, Road No. 9, Dhaka 1212')
 on conflict (id) do nothing;
 
 insert into public.lead_story (id, category, label, title, summary, body, image, author, updated_label)

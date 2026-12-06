@@ -147,6 +147,7 @@
 .site .footer { margin-top: 24px; border-top: 1px solid var(--line); background: var(--deep); }
 .site .footer-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr); gap: 40px; padding-top: 48px; padding-bottom: 40px; }
 .site .f-brand p { margin: 12px 0 0; max-width: 28em; line-height: 1.6; }
+.site .f-addr { display: block; margin-top: 8px; font-style: normal; line-height: 1.6; max-width: 28em; }
 .site .f-col h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
 .site .f-links { display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 32px; }
 .site .f-col:last-child .f-links { grid-template-columns: max-content; }

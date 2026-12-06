@@ -24,7 +24,7 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error('render: data', e.message);
     // সাময়িক সমস্যা: সার্চ ইঞ্জিনকে পরে আসতে বলি, মানুষ ব্রাউজারেই ডেটা পাবে
-    return send(res, 503, shell({ title: 'নিউজকার্ড২৪', robots: 'noindex' }), { 'Retry-After': '120', 'Cache-Control': 'no-store' });
+    return send(res, 503, shell({ title: 'বুম মাল্টিমিডিয়া টিম', robots: 'noindex' }), { 'Retry-After': '120', 'Cache-Control': 'no-store' });
   }
   const { status, html } = renderPage({ raw, page, arg: id, base: siteUrl(req) });
   send(res, status, html, {

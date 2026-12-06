@@ -80,6 +80,7 @@ function siteChrome(page, slug) {
   $('#loc').textContent = s.location + ', বাংলাদেশ';
   $('#brandAbout').textContent = s.about;
   $('#footAbout').textContent = s.about;
+  $('#footLoc').textContent = s.location;
   $('#year').textContent = bn(new Date().getFullYear());
   $('#top').setAttribute('aria-busy', String(loading()));
   $('#ticker').classList.toggle('is-sk', loading());

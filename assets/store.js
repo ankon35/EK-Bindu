@@ -11,9 +11,9 @@ const CATEGORIES = ['জাতীয়', 'রাজনীতি', 'অর্থ
 
 const SEED = {
   settings: {
-    name: 'নিউজকার্ড', suffix: '২৪',
+    name: 'বুম মাল্টিমিডিয়া টিম', suffix: '',
     about: 'ফটোকার্ড, প্রধান সংবাদ আর ভিডিও, এক জায়গায়',
-    url: 'newscard24.com', location: 'ঢাকা',
+    url: 'newscard24.com', location: 'House 254 & 255, Grihoshoili Mizan Tower, Road No. 9, Dhaka 1212',
   },
   ticker: [
     'রাজধানীতে নতুন বৈদ্যুতিক বাস সার্ভিস চালু হচ্ছে আগামী সপ্তাহ থেকে',
