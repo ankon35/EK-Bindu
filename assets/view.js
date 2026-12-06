@@ -66,7 +66,37 @@ const View = (() => {
       </a>`;
   }
 
-  const latest = (pub, ssr) => pub.slice(0, 5).map((c) => `
+  // প্রথম পাতার বড় জায়গা: সবচেয়ে নতুন ব্রেকিং ফটোকার্ড, না থাকলে প্রধান সংবাদ
+  const heroCard = (pub) => pub.find((c) => c.breaking) || null;
+  function hero(c, ssr) {
+    const img = safeImg(c.image);
+    const media = img
+      ? pic(img, { alt: c.headline, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr })
+      : `<span class="hero-pc" style="--fr:${frameOf(c)}"><canvas aria-hidden="true"></canvas></span>`;
+    return `
+      <a class="lead-link" href="${path.news(c.id)}">
+        <div class="lead-media">${media}<span class="brk-badge">ব্রেকিং নিউজ</span></div>
+        <div class="lead-body">
+          <div class="kicker"><b>${esc(c.category)}</b><span class="num">${bnDate(c.date)}</span></div>
+          <h2 class="lead-title">${esc(c.headline)}</h2>
+          ${c.tagline ? `<p>${esc(c.tagline)}</p>` : ''}
+        </div>
+      </a>`;
+  }
+
+  // বিজ্ঞাপনের জায়গা। অ্যাডসেন্স আইডি না থাকলে শুধু খালি জায়গা দেখায়
+  const AD_SLOTS = { top: 'প্রথম পাতা, ব্রেকিং নিউজের নিচে', mid: 'প্রথম পাতা, ফটোকার্ডের নিচে', article: 'সংবাদ পাতা, লেখার নিচে', side: 'সংবাদ পাতা, ডান পাশে' };
+  function ad(pos, s) {
+    const client = (s && s.ads_client) || '';
+    const slot = client && s.ads_slots && s.ads_slots[pos];
+    if (client && !slot) return '';
+    const inner = client
+      ? `<ins class="adsbygoogle" style="display:block" data-ad-client="${esc(client)}" data-ad-slot="${esc(slot)}" data-ad-format="${pos === 'side' ? 'rectangle' : 'auto'}" data-full-width-responsive="true"></ins>`
+      : '<span class="ad-ph">বিজ্ঞাপনের জায়গা</span>';
+    return `<div class="ad ad-${pos}${client ? '' : ' is-empty'}" data-ad="${pos}"><span class="ad-label">বিজ্ঞাপন</span>${inner}</div>`;
+  }
+
+  const latest = (pub, ssr, skip) => pub.filter((c) => c.id !== skip).slice(0, 5).map((c) => `
     <li><a href="${path.news(c.id)}">
       <span><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
       ${thumb(c, ssr)}
@@ -87,15 +117,10 @@ const View = (() => {
       <span class="vtitle">${esc(v.title)}</span>
     </a>`).join('');
 
-  const filterCats = (pub) => ['সব', ...new Set(pub.map((c) => c.category))];
-  const filters = (cats, cur) => cats.map((c) => `<button role="tab" aria-selected="${c === cur}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
 
   const ticker = (items) => { const s = items.map((t) => `<span>${esc(t)}</span>`).join(''); return s + s; };
-  function catnav(page, slug) {
-    const links = [['/', 'প্রচ্ছদ', page === 'home'], ...Object.entries(SECTIONS).map(([k, v]) => [path.section(k), v, page === 'section' && slug === k]), ['/#video', 'ভিডিও', false]];
-    return links.map(([h, t, on]) => `<a href="${h}"${on ? ' aria-current="page"' : ''}>${t}</a>`).join('');
-  }
-  const footCats = () => Object.entries(SECTIONS).map(([k, v]) => `<a href="${path.section(k)}">${v}</a>`).join('');
+  // আপাতত মেনুতে শুধু প্রচ্ছদ; বিভাগের পাতাগুলো পুরোনো লিংকের জন্য চালু থাকে
+  const catnav = (page) => `<a href="/"${page === 'home' ? ' aria-current="page"' : ''}>প্রচ্ছদ</a>`;
   const empty = (text) => `<div class="empty">${text}</div>`;
   const notFound = () => `<div class="empty"><h1 class="nf-title">পাতাটি পাওয়া যায়নি</h1>সংবাদটি সরানো হয়েছে বা ঠিকানা ভুল। <a href="/">প্রচ্ছদে ফিরুন</a></div>`;
 
@@ -116,7 +141,7 @@ const View = (() => {
     return d;
   }
 
-  function storyHTML(d, canDl, ssr) {
+  function storyHTML(d, canDl, ssr, s) {
     const card = d.card;
     const body = [...(d.lede ? [`<p class="lede">${esc(d.lede)}</p>`] : []), ...paras(d.body).map((p) => `<p>${esc(p)}</p>`)].join('');
     return `
@@ -131,6 +156,7 @@ const View = (() => {
         </div>
         ${d.img ? `<figure>${pic(d.img, { alt: d.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 720px', ssr })}</figure>` : ''}
         <div class="story-body">${body || '<p class="story-note">এই সংবাদের বিস্তারিত শিগগিরই যোগ হবে।</p>'}</div>
+        ${ad('article', s)}
       </article>
       <aside class="story-side">
         ${card ? `<div class="side-card" data-id="${esc(card.id)}">
@@ -142,6 +168,7 @@ const View = (() => {
           <div class="col-head"><h2>${d.related.length && d.id !== 'lead' ? 'এই বিভাগের আরও' : 'আরও পড়ুন'}</h2></div>
           <ol class="rel-list">${d.more.map((c) => `<li><a href="${path.news(c.id)}"><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span></a></li>`).join('')}</ol>
         </div>
+        ${ad('side', s)}
       </aside>
     </div>`;
   }
@@ -152,7 +179,7 @@ const View = (() => {
     const s = st.settings, brand = s.name + s.suffix;
     if (page === 'home') {
       return { title: `${brand} | ${s.about}`, path: '/',
-        description: clip(`${brand}: ${s.about}। ${Object.values(SECTIONS).slice(0, 7).join(', ')} বিভাগের সর্বশেষ সংবাদ, শেয়ার করার মতো ফটোকার্ড আর ভিডিও।`) };
+        description: clip(`${brand}: ${s.about}। ব্রেকিং নিউজ, সর্বশেষ সংবাদ, শেয়ার করার মতো ফটোকার্ড আর ভিডিও।`) };
     }
     if (page === 'section') {
       const cat = SECTIONS[arg];
@@ -166,6 +193,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, latest, most, videos,
-    filterCats, filters, ticker, catnav, footCats, empty, notFound, story, storyHTML, meta };
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, latest, most, videos,
+    ticker, catnav, empty, notFound, story, storyHTML, meta };
 })();

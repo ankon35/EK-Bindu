@@ -37,7 +37,7 @@ export async function loadData() {
   if (!SB_URL || !SB_KEY) throw new Error('SUPABASE_URL / SUPABASE_ANON_KEY নেই');
   if (memo && Date.now() - memo.at < 15000) return memo.data;
   const [settings, lead, ticker, videos, cards] = await Promise.all([
-    sbGet('settings?select=name,suffix,about,url,location&id=eq.1'),
+    sbGet('settings?select=name,suffix,about,url,location,ads_client,ads_slots&id=eq.1'),
     sbGet('lead_story?select=*&id=eq.1'),
     sbGet('ticker_items?select=text&order=position'),
     sbGet('videos?select=yt_id,title,duration&order=position'),
@@ -140,8 +140,7 @@ export function renderPage({ raw, page, arg, base }) {
   h = fill(h, 'footLoc', esc(s.location));
   h = fill(h, 'year', bn(new Date().getFullYear()));
   h = fill(h, 'ticker', View.ticker(st.ticker));
-  h = fill(h, 'catnav', View.catnav(pageKind, arg));
-  h = fill(h, 'footCats', View.footCats());
+  h = fill(h, 'catnav', View.catnav(pageKind));
   h = h.replace('<main id="top">', '<main id="top" aria-busy="false">');
   // পাতায় একটাই h1 থাকে: লুকানো বিভাগ-পাতার শিরোনাম অন্য পাতায় সাধারণ heading
   if (pageKind !== 'section') h = h.replace('<h1 class="page-title" id="secTitle"></h1>', '<div class="page-title" id="secTitle" role="heading" aria-level="1"></div>');
@@ -155,15 +154,17 @@ export function renderPage({ raw, page, arg, base }) {
     og = null;
   } else if (page === 'home') {
     h = fill(h, 'homeH1', esc(`${brand}: ${s.about}`));
-    h = fill(h, 'leadStory', View.lead(st.lead, true));
-    h = fill(h, 'latestList', View.latest(pub, true));
+    const top = View.heroCard(pub);
+    h = fill(h, 'leadStory', top ? View.hero(top, true) : View.lead(st.lead, true));
+    h = fill(h, 'latestList', View.latest(pub, true, top && top.id));
     h = fill(h, 'mostRead', View.most(pub));
     h = fill(h, 'videoGrid', View.videos(st.videos));
-    h = fill(h, 'filters', View.filters(View.filterCats(pub), 'সব'));
+    h = fill(h, 'adTop', View.ad('top', s));
+    h = fill(h, 'adMid', View.ad('mid', s));
     h = fill(h, 'cardCount', bn(pub.length) + 'টি');
     h = fill(h, 'cardGrid', pub.slice(0, 12).map((c) => View.card(c, true)).join('') || View.empty('এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
-    const leadImg = st.lead && safeImg(st.lead.image);
-    if (leadImg) preloadImg = preloadFor(leadImg, '(max-width: 820px) 100vw, 760px');
+    const heroImg = top ? safeImg(top.image) : st.lead && safeImg(st.lead.image);
+    if (heroImg) preloadImg = preloadFor(heroImg, '(max-width: 820px) 100vw, 760px');
     jsonld = [
       { '@context': 'https://schema.org', '@type': 'WebSite', '@id': base + '/#website', name: brand, url: base + '/', inLanguage: 'bn', description: s.about, publisher: { '@id': base + '/#org' } },
       { '@context': 'https://schema.org', ...org },
@@ -178,7 +179,7 @@ export function renderPage({ raw, page, arg, base }) {
     jsonld = [crumbs([['প্রচ্ছদ', '/'], [cat, m.path]])];
   } else {
     const d = m.story;
-    h = fill(h, 'story', View.storyHTML(d, true, true));
+    h = fill(h, 'story', View.storyHTML(d, true, true, s));
     const img = d.img ? abs(base, d.img) : base + '/img/og-default.jpg';
     const im = d.img && View.imgMeta(d.img);
     og = { type: 'article', site: brand, image: img, w: d.img ? im?.w : 1200, h: d.img ? im?.h : 630, section: d.cat,
@@ -199,7 +200,19 @@ export function renderPage({ raw, page, arg, base }) {
   const keepBody = page === 'news' && status === 200 ? arg : null;
   const boot = { ...raw, cards: raw.cards.map(({ body, ...c }) => (c.id === keepBody ? { ...c, body } : c)) };
   h = h.replace('<!--data-->', `<script>window.__NC_DATA__=${jsonScript(boot)}</script>`);
+  h = h.replace('<!--ads-->', adsScript(s));
   return { status, html: h };
+}
+
+// অ্যাডসেন্সের স্ক্রিপ্ট, শুধু পাবলিশার আইডি দেওয়া থাকলে
+export const adsScript = (s) => (s && s.ads_client
+  ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(s.ads_client)}" crossorigin="anonymous"></script>`
+  : '');
+
+// /ads.txt: অ্যাডসেন্স এই ফাইল দেখে সাইটের মালিকানা মেলায়
+export function adsTxt(raw) {
+  const id = String(raw.settings?.ads_client || '').replace(/^ca-/, '');
+  return id ? `google.com, ${id}, DIRECT, f08c47fec0942fa0\n` : '# no ad network yet\n';
 }
 
 // অ্যাডমিন আর ডেটা না পেলে: খালি কাঠামো, ব্রাউজার নিজে ডেটা আনে
@@ -207,7 +220,8 @@ export function shell({ title, robots = 'noindex, nofollow' }) {
   return TEMPLATE.replaceAll('__V__', VERSION)
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
     .replace('<!--seo-->', `<meta name="robots" content="${robots}">`)
-    .replace('<!--data-->', '');
+    .replace('<!--data-->', '')
+    .replace('<!--ads-->', '');
 }
 
 export function sitemapXml(raw, base) {

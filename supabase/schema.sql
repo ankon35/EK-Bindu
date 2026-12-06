@@ -32,6 +32,14 @@ create table if not exists public.settings (
   location   text not null default 'ঢাকা',
   updated_at timestamptz not null default now()
 );
+-- গুগল অ্যাডসেন্স: পাবলিশার আইডি আর জায়গা অনুযায়ী স্লট আইডি ({"top": "...", "mid": "...", "article": "...", "side": "..."})
+alter table public.settings
+  add column if not exists ads_client text not null default '',
+  add column if not exists ads_slots jsonb not null default '{}'::jsonb;
+alter table public.settings drop constraint if exists settings_ads_client_check;
+alter table public.settings add constraint settings_ads_client_check check (ads_client = '' or ads_client ~ '^ca-pub-[0-9]{10,20}$');
+alter table public.settings drop constraint if exists settings_ads_slots_check;
+alter table public.settings add constraint settings_ads_slots_check check (jsonb_typeof(ads_slots) = 'object');
 
 -- ---------- প্রধান সংবাদ (একটাই সারি) ----------
 create table if not exists public.lead_story (

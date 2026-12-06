@@ -52,7 +52,6 @@ function setMeta(m) {
 
 /* ================= মূল সাইট ================= */
 const { SECTIONS } = View;
-let filter = 'সব';
 const published = () => View.published(S.cards);
 
 // বিভাগের সারি স্ক্রিনে না ধরলে দুই পাশে তীর; যেদিকে আর কিছু নেই সেদিকের তীর লুকায়
@@ -90,7 +89,29 @@ function siteChrome(page, slug) {
   }
   $('#catnav').innerHTML = View.catnav(page, slug);
   catArrows(true);
-  $('#footCats').innerHTML = View.footCats();
+}
+
+/* বিজ্ঞাপন: পাবলিশার আইডি থাকলে অ্যাডসেন্সের স্ক্রিপ্ট একবার আনি, তারপর দেখা যাচ্ছে এমন প্রতিটা খালি ঘর চালু করি */
+const AD_SRC = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js';
+function setAd(el, html) {
+  if (el.dataset.k === html) return; // একই বিজ্ঞাপন আবার বসালে আবার লোড হয়, তাই বদল না হলে ছুঁই না
+  el.dataset.k = html;
+  el.innerHTML = html;
+}
+function startAds() {
+  const client = S.settings.ads_client;
+  if (!client) return;
+  if (!document.querySelector(`script[src^="${AD_SRC}"]`)) {
+    const sc = document.createElement('script');
+    sc.async = true; sc.crossOrigin = 'anonymous';
+    sc.src = `${AD_SRC}?client=${encodeURIComponent(client)}`;
+    document.head.appendChild(sc);
+  }
+  document.querySelectorAll('#site ins.adsbygoogle:not([data-adsbygoogle-status])').forEach((ins) => {
+    if (!ins.offsetWidth || ins.dataset.pushed) return; // লুকানো পাতার ঘর পরে, পাতাটা খুললে
+    ins.dataset.pushed = '1';
+    try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch { /* বিজ্ঞাপন না এলেও সাইট চলবে */ }
+  });
 }
 
 /* স্কেলেটন: ডেটা আসার আগে আসল লেআউটের মাপে ধূসর ব্লক */
@@ -104,7 +125,6 @@ const SK = {
   most: () => times(5, (i) => `<li aria-hidden="true"><a><span class="sk sk-rank"></span><span class="sk-stack">${skl(100)}${skl([62, 74, 55, 80, 68][i])}</span></a></li>`),
   videos: () => times(3, (i) => `<div class="vcard" aria-hidden="true"><span class="vtile sk"></span><span class="sk-stack sk-vt">${skl(94)}${skl([58, 72, 50][i])}</span></div>`),
   cards: (n) => times(n, () => `<div class="pc" aria-hidden="true"><span class="pc-img sk"></span><div class="pc-foot">${skl(28)}</div></div>`),
-  filters: () => times(4, (i) => `<span class="sk sk-pill" style="width:${[40, 64, 72, 56][i]}px"></span>`),
   story: () => `<div aria-hidden="true"><div class="crumbs">${skl(14)}</div><div class="story-grid story"><div>
       <div class="sk-stack sk-h1">${skl(98, 'sk-h')}${skl(72, 'sk-h')}</div>
       <div class="sk-stack sk-by">${skl(36)}</div>
@@ -154,8 +174,9 @@ $('#site').addEventListener('click', (e) => {
 
 /* প্রচ্ছদ */
 function renderHome() {
-  renderFilters();
   renderCards();
+  setAd($('#adTop'), loading() ? '' : View.ad('top', S.settings));
+  setAd($('#adMid'), loading() ? '' : View.ad('mid', S.settings));
   if (loading()) {
     $('#leadStory').innerHTML = SK.lead();
     $('#latestList').innerHTML = SK.latest();
@@ -164,29 +185,24 @@ function renderHome() {
     return;
   }
   $('#homeH1').textContent = `${S.settings.name}${S.settings.suffix}: ${S.settings.about}`;
-  $('#leadStory').innerHTML = View.lead(S.lead);
   const pub = published();
-  $('#latestList').innerHTML = View.latest(pub);
+  const top = View.heroCard(pub);
+  $('#leadStory').innerHTML = top ? View.hero(top) : View.lead(S.lead);
+  drawHero(top);
+  $('#latestList').innerHTML = View.latest(pub, false, top && top.id);
   $('#mostRead').innerHTML = View.most(pub);
   $('#videoGrid').innerHTML = View.videos(S.videos);
 }
-function renderFilters() {
-  if (loading()) { $('#filters').innerHTML = SK.filters(); return; }
-  const cats = View.filterCats(published());
-  if (!cats.includes(filter)) filter = 'সব';
-  $('#filters').innerHTML = View.filters(cats, filter);
+// ছবি ছাড়া ব্রেকিং কার্ডে বড় জায়গায় ফটোকার্ডটাই দেখাই
+function drawHero(top) {
+  const cv = top && $('#leadStory .hero-pc canvas');
+  if (cv) drawCard(cv, top);
 }
 function renderCards() {
-  const list = published().filter((c) => filter === 'সব' || c.category === filter);
+  const list = published();
   $('#cardCount').textContent = S.mode === 'loading' ? '' : bn(list.length) + 'টি';
   fillGrid($('#cardGrid'), list.slice(0, 12), 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
 }
-$('#filters').onclick = (e) => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  filter = b.dataset.cat;
-  renderFilters(); renderCards();
-};
 
 /* বিভাগ পাতা */
 function renderSection(slug) {
@@ -206,7 +222,7 @@ function renderNews(id) {
   if (!d) { box.innerHTML = View.notFound(); return; }
   // সার্ভারের পাঠানো তালিকায় সংবাদের বিস্তারিত থাকে না, তখন পুরো ডেটা আনি
   if (d.card && d.card.body === undefined && !Live.ensureFull()) { box.innerHTML = SK.story(); return; }
-  box.innerHTML = View.storyHTML(d, Live.canDownload());
+  box.innerHTML = View.storyHTML(d, Live.canDownload(), false, S.settings);
   bindStory(box, d);
 }
 function bindStory(box, d) {
@@ -234,8 +250,14 @@ function siteRender() {
       const card = S.cards.find((c) => c.id === el.dataset.id);
       if (card) drawCard(el.querySelector('canvas'), card);
     });
+    if (page === 'home') {
+      drawHero(View.heroCard(published()));
+      $('#adTop').dataset.k = View.ad('top', S.settings);
+      $('#adMid').dataset.k = View.ad('mid', S.settings);
+    }
     const d = page === 'news' && arg && View.story(S, arg);
     if (d && !$('#story').hidden) bindStory($('#story'), d);
+    startAds();
     return;
   }
   siteChrome(page, arg);
@@ -245,6 +267,7 @@ function siteRender() {
   if (page === 'home') renderHome();
   if (page === 'section') renderSection(arg);
   if (page === 'news') renderNews(arg);
+  startAds();
 }
 
 /* ================= অ্যাডমিন ================= */
@@ -598,6 +621,14 @@ function vSite() {
       <div class="field"><label for="su">ওয়েবসাইট <span class="hint">ফটোকার্ডের নিচে বসে</span></label><input class="input" id="su" name="url" value="${esc(s.url)}"></div>
       <div class="field"><label for="sl">অবস্থান</label><input class="input" id="sl" name="location" value="${esc(s.location)}"></div>
     </div>
+    <fieldset class="ads-set">
+      <legend>গুগল অ্যাডসেন্স</legend>
+      <p class="hint">পাবলিশার আইডি না দিলে সাইটে শুধু খালি "বিজ্ঞাপনের জায়গা" দেখায়। আইডি দিলে যে জায়গার স্লট আইডি আছে সেখানে বিজ্ঞাপন বসে, বাকি জায়গা লুকিয়ে যায়।</p>
+      <div class="field"><label for="sac">পাবলিশার আইডি <span class="hint">যেমন ca-pub-1234567890123456</span></label><input class="input" id="sac" name="ads_client" value="${esc(s.ads_client || '')}" placeholder="ca-pub-…" autocomplete="off" spellcheck="false"></div>
+      <div class="row2">${Object.entries(View.AD_SLOTS).map(([k, label]) => `
+        <div class="field"><label for="ad-${k}">স্লট আইডি <span class="hint">${label}</span></label><input class="input num" id="ad-${k}" name="slot_${k}" value="${esc((s.ads_slots || {})[k] || '')}" inputmode="numeric" autocomplete="off"></div>`).join('')}
+      </div>
+    </fieldset>
     ${w ? `<div class="actions">
       ${S.mode === 'supabase' ? '<span></span>' : `<button type="button" class="btn btn-ghost" id="reset">${icon('rotate-ccw', 16)}ডেমো কনটেন্টে ফিরুন</button>`}
       <button class="btn btn-accent">সেভ করুন</button>
@@ -611,6 +642,16 @@ function vSite() {
     const el = e.target.elements;
     const settings = {};
     ['name', 'suffix', 'about', 'url', 'location'].forEach((k) => (settings[k] = el[k].value.trim()));
+    let client = el.ads_client.value.trim().replace(/\s+/g, '');
+    if (/^pub-\d+$/.test(client)) client = 'ca-' + client;
+    if (client && !/^ca-pub-\d{10,20}$/.test(client)) { toast('পাবলিশার আইডি ঠিক নেই, ca-pub- দিয়ে শুরু হয়ে শুধু সংখ্যা থাকবে'); el.ads_client.focus(); return; }
+    settings.ads_client = client;
+    settings.ads_slots = {};
+    for (const k of Object.keys(View.AD_SLOTS)) {
+      const v = el['slot_' + k].value.trim();
+      if (v && !/^\d{6,20}$/.test(v)) { toast('স্লট আইডিতে শুধু সংখ্যা থাকবে'); el['slot_' + k].focus(); return; }
+      if (v) settings.ads_slots[k] = v;
+    }
     if (await Live.saveSite({ settings })) toast('সেটিং সেভ হয়েছে', true);
   };
   const r = $('#reset');

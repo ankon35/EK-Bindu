@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 const root = process.cwd();
 const { default: render } = await import(join(root, 'api/render.js'));
 const { default: sitemap } = await import(join(root, 'api/sitemap.js'));
+const { default: adsTxt } = await import(join(root, 'api/ads.js'));
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const STATIC = /^\/(assets|img)\/|^\/(favicon\.ico|favicon\.svg|apple-touch-icon\.png|robots\.txt)$/;
@@ -43,6 +44,7 @@ createServer(async (req, res) => {
   else if ((m = /^\/news\/([^/]+)$/.exec(p))) q = 'route=news&arg=' + encodeURIComponent(m[1]);
   else if (p === '/admin') q = 'route=admin';
   else if (p === '/sitemap.xml') { req.url = '/api/sitemap'; return sitemap(req, res); }
+  else if (p === '/ads.txt') { req.url = '/api/ads'; return adsTxt(req, res); }
   else q = 'route=404';
   req.url = '/api/render?' + q;
   return render(req, res);

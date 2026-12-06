@@ -53,10 +53,6 @@
 .site .col-head h2, .site .sec-title { margin: 0; font: 400 24px/1.2 var(--serif); display: flex; align-items: baseline; gap: 12px; }
 .site .sec-head { align-items: center; }
 .site .count { font: 400 14px var(--sans); color: var(--muted); }
-.site .filters { display: flex; gap: 4px; flex-wrap: wrap; }
-.site .filters button { height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 500; transition: background-color .15s var(--ease), color .15s var(--ease); }
-.site .filters button:hover { color: var(--text); background: var(--card); }
-.site .filters button[aria-selected="true"] { background: var(--raised); color: var(--text); border-color: var(--line); }
 
 
 /* প্রচ্ছদের প্রধান অংশ */
@@ -65,6 +61,10 @@
 .site .lead-media { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--raised); }
 .site .lead-media img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s var(--ease); }
 .site .lead-link:hover .lead-media img { transform: scale(1.015); }
+.site .brk-badge { position: absolute; left: 16px; top: 16px; padding: 4px 10px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; line-height: 1.5; }
+/* ছবি নেই এমন ব্রেকিং কার্ড: ফটোকার্ডটাই মাঝখানে, দুই পাশে কার্ডের রঙ */
+.site .hero-pc { position: absolute; inset: 0; display: flex; justify-content: center; background: color-mix(in srgb, var(--fr) 18%, var(--raised)); }
+.site .hero-pc canvas { height: 100%; width: auto; max-width: none; aspect-ratio: 1; }
 .site .kicker { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 14px; color: var(--muted); }
 .site .kicker b { color: var(--accent-ink); font-weight: 500; }
 .site .lead-body { padding-top: 20px; }
@@ -142,10 +142,20 @@
 .site .rel-list a { display: block; padding: 12px 0; }
 .site .rel-list li:first-child a { padding-top: 0; }
 
+/* বিজ্ঞাপন */
+.site .ad-row { padding-top: 40px; }
+.site .ad-row:empty { display: none; }
+.site .ad { display: flex; flex-direction: column; gap: 6px; }
+.site .ad-label { font-size: 12px; color: var(--muted); text-align: center; }
+.site .ad-top ins, .site .ad-mid ins, .site .ad-article ins { min-height: 100px; }
+.site .ad-side ins { min-height: 250px; }
+.site .ad-ph { display: grid; place-items: center; min-height: 100px; border: 1px dashed var(--line-2); border-radius: 10px; color: var(--muted); font-size: 14px; }
+.site .ad-side .ad-ph { min-height: 250px; }
+.site .ad-article { margin-top: 32px; }
 
 /* ফুটার */
 .site .footer { margin-top: 24px; border-top: 1px solid var(--line); background: var(--deep); }
-.site .footer-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr); gap: 40px; padding-top: 48px; padding-bottom: 40px; }
+.site .footer-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 40px; padding-top: 48px; padding-bottom: 40px; }
 .site .f-brand p { margin: 12px 0 0; max-width: 28em; line-height: 1.6; }
 .site .f-addr { display: block; margin-top: 8px; font-style: normal; line-height: 1.6; max-width: 28em; }
 .site .f-col h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
@@ -176,8 +186,8 @@
 .site .lead p { font-size: 16px; }
 .site .latest-list { grid-template-columns: minmax(0, 1fr); }
 .site .sec-head { flex-direction: column; align-items: flex-start; }
-.site .filters { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
-.site .filters button { flex: none; }
+.site .ad-row { padding-top: 28px; }
+.site .brk-badge { left: 12px; top: 12px; font-size: 13px; }
 .site .card-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .site .video-grid { grid-template-columns: minmax(0, 1fr); }
 .site .page-title { font-size: 30px; }
