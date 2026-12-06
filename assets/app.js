@@ -112,7 +112,7 @@ const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const SK = {
   lead: () => `<div class="lead-link" aria-hidden="true"><div class="lead-media sk"></div>
     <div class="lead-body sk-stack">${skl(28)}${skl(96, 'sk-title')}${skl(64, 'sk-title')}${skl(100)}${skl(82)}</div></div>`,
-  latest: () => times(5, (i) => `<li aria-hidden="true"><a><span class="sk-stack">${skl(22)}${skl(100)}${skl([70, 85, 60, 78, 66][i])}</span><span class="thumb sk"></span></a></li>`),
+  latest: () => times(5, (i) => `<li aria-hidden="true"><a><span class="sk-stack">${skl(100)}${skl([70, 85, 60, 78, 66][i])}${skl(30)}</span><span class="thumb sk"></span></a></li>`),
   most: () => times(5, (i) => `<li aria-hidden="true"><a><span class="sk sk-rank"></span><span class="sk-stack">${skl(100)}${skl([62, 74, 55, 80, 68][i])}</span></a></li>`),
   videos: () => times(3, (i) => `<div class="vcard" aria-hidden="true"><span class="vtile sk"></span><span class="sk-stack sk-vt">${skl(94)}${skl([58, 72, 50][i])}</span></div>`),
   cards: (n) => times(n, () => `<div class="pc" aria-hidden="true"><span class="pc-img sk"></span><div class="pc-foot">${skl(28)}</div></div>`),

@@ -32,12 +32,15 @@ const View = (() => {
   const best = (src) => { const n = localName(src); return n ? `/img/${n}.webp` : src; };
   const imgMeta = (src) => { const n = localName(src); return n ? { w: LOCAL[n][0], h: LOCAL[n][1] } : null; };
 
+  const BURST = 'M32 6L39.08 14.91L50.38 13.62L49.09 24.92L58 32L49.09 39.08L50.38 50.38L39.08 49.09L32 58L24.92 49.09L13.62 50.38L14.91 39.08L6 32L14.91 24.92L13.62 13.62L24.92 14.91Z';
   function thumb(c, ssr) {
     const img = safeImg(c.image);
     if (img) return `<span class="thumb">${pic(img, { size: 'thumb', sizes: '88px', ssr })}</span>`;
     const quote = c.category === 'উক্তি' || /^[“"]/.test(c.headline || '');
     const ink = c.frame === 'amber' ? '#1a1206' : '#fff';
-    return `<span class="thumb text${quote ? '' : ' cat'}" style="background:${frameOf(c)};color:${ink}">${quote ? '“' : esc(c.category)}</span>`;
+    // ছবি না থাকলে কার্ডের রঙে সাইটের লোগোর চিহ্ন (উক্তি হলে উদ্ধৃতি চিহ্ন)
+    const mark = `<svg viewBox="8 8 48 48" width="40" height="40" aria-hidden="true"><path d="${BURST}" fill="${ink}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/><path d="M27.62 23.32L41.62 32L27.62 40.68Z" fill="${frameOf(c)}" stroke="${frameOf(c)}" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    return `<span class="thumb text${quote ? '' : ' mark'}" style="background:${frameOf(c)};color:${ink}">${quote ? '“' : mark}</span>`;
   }
 
   function card(c, canDl) {
@@ -117,7 +120,7 @@ const View = (() => {
 
   const latest = (pub, ssr, skip) => pub.filter((c) => c.id !== skip).slice(0, 5).map((c) => `
     <li><a href="${path.news(c.id)}">
-      <span><span class="l-cat">${esc(c.category)}</span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
+      <span><span class="l-head">${esc(c.headline)}</span><span class="l-date num">${bnDate(c.date)}</span></span>
       ${thumb(c, ssr)}
     </a></li>`).join('') || '<li class="muted-sm">এখনো কিছু প্রকাশ হয়নি</li>';
 
