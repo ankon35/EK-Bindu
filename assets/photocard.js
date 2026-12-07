@@ -67,7 +67,9 @@ async function renderCard(canvas, card, settings) {
     const w = CARD - SIDE, h = PHOTO_H;
     const s = Math.max(w / img.width, h / img.height);
     const sw = w / s, sh = h / s;
-    ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, SIDE, 0, w, h);
+    // লম্বা ছবি উপরের দিক থেকে দেখাই (মাঝখান থেকে কাটলে শিরোনাম/লোগো হারায়), উপরে সামান্য জায়গা ছেড়ে
+    const sy = (img.height - sh) * 0.04;
+    ctx.drawImage(img, (img.width - sw) / 2, sy, sw, sh, SIDE, 0, w, h);
     // ছবির নিচের অংশ ধীরে পটভূমিতে মিশে যায়
     const fade = ctx.createLinearGradient(0, PHOTO_H - 260, 0, PHOTO_H + 2);
     fade.addColorStop(0, 'rgba(11,13,20,0)');
