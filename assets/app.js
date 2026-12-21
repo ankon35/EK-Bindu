@@ -52,7 +52,6 @@ function setMeta(m) {
 }
 
 /* ================= মূল সাইট ================= */
-const { SECTIONS } = View;
 const published = () => View.published(S.cards);
 
 // টিকারের গতি লেখার দৈর্ঘ্য অনুযায়ী: সেকেন্ডে প্রায় ৪৫ পিক্সেল, শিরোনাম কম-বেশি হলেও পড়ার গতি একই থাকে
@@ -207,15 +206,31 @@ function drawHero(top) {
   const cv = top && $('#leadStory .hero-pc canvas');
   if (cv) drawCard(cv, top);
 }
+// প্রচ্ছদের বিভাগ বোতাম: ঠিকানায় ?cat=slug, তাই লিংক শেয়ার করলে একই বিভাগ খোলে
+const catParam = () => new URLSearchParams(location.search).get('cat') || '';
 function renderCards() {
-  const list = published();
+  const { cats, active, list } = View.homeCards(S, published(), catParam());
+  $('#catBar').innerHTML = loading() ? '' : View.catBar(cats, active);
   $('#cardCount').textContent = S.mode === 'loading' ? '' : bn(list.length) + 'টি';
-  fillGrid($('#cardGrid'), list.slice(0, 12), 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
+  fillGrid($('#cardGrid'), list.slice(0, 12), active ? 'এই বিভাগে এখনো কোনো ফটোকার্ড নেই' : 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
+  $('#cardMore').innerHTML = loading() ? '' : View.moreLink(active, list.length);
 }
+$('#catBar').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-cat]');
+  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const url = new URL(a.href, location.href);
+  history.replaceState(null, '', url.pathname + url.search);
+  renderCards();
+  // বেছে নেওয়া বোতামটা চোখের সামনে থাকে (ফোনে পাশে সরানো তালিকা)
+  const on = $('#catBar .cat-pill.on');
+  if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  setMeta(View.meta(S, 'home'));
+});
 
 /* বিভাগ পাতা */
 function renderSection(slug) {
-  const cat = SECTIONS[slug];
+  const cat = (View.catBySlug(S, slug) || {}).name;
   const list = published().filter((c) => c.category === cat);
   $('#secCrumb').textContent = cat || 'বিভাগ';
   $('#secTitle').textContent = cat || 'বিভাগ পাওয়া যায়নি';
@@ -318,7 +333,7 @@ function sitePage() {
   let m;
   if (p === '/') return ['home'];
   if ((m = /^\/news\/([^/]+)$/.exec(p))) return ['news', decodeURIComponent(m[1])];
-  if ((m = /^\/section\/([a-z]+)$/.exec(p))) return SECTIONS[m[1]] ? ['section', m[1]] : ['news', null];
+  if ((m = /^\/section\/([a-z0-9-]+)$/.exec(p))) return View.catBySlug(S, m[1]) ? ['section', m[1]] : ['news', null];
   if (p === '/search') return ['search', new URLSearchParams(location.search).get('q') || ''];
   return ['news', null]; // অচেনা ঠিকানা: পাওয়া যায়নি
 }
@@ -363,7 +378,7 @@ function siteRender() {
 const view = $('#view');
 const TITLES = {
   'admin': 'ড্যাশবোর্ড', 'admin-new': 'নতুন ফটোকার্ড', 'admin-edit': 'ফটোকার্ড সম্পাদনা', 'admin-cards': 'সব ফটোকার্ড',
-  'admin-ticker': 'ব্রেকিং টিকার', 'admin-lead': 'প্রধান সংবাদ', 'admin-video': 'ভিডিও', 'admin-site': 'সাইট সেটিং', 'admin-stats': 'অ্যানালিটিক্স',
+  'admin-ticker': 'ব্রেকিং টিকার', 'admin-cats': 'বিভাগ', 'admin-lead': 'প্রধান সংবাদ', 'admin-video': 'ভিডিও', 'admin-site': 'সাইট সেটিং', 'admin-stats': 'অ্যানালিটিক্স',
 };
 let editingId = null;
 let editorOpen = false;
@@ -521,7 +536,7 @@ function vCards() {
 function vEditor(id) {
   const existing = id && S.cards.find((c) => c.id === id);
   const card = existing ? { ...existing } : {
-    id: Live.uid(), status: 'draft', category: 'জাতীয়', frame: 'crimson', breaking: false, trending: false,
+    id: Live.uid(), status: 'draft', category: (S.categories[0] || {}).name || 'সর্বশেষ আপডেট', frame: 'crimson', breaking: false, trending: false,
     headline: '', tagline: '', body: '', image: '', date: todayISO(), shares: 0,
   };
   editorOpen = true;
@@ -548,7 +563,7 @@ function vEditor(id) {
       <div class="row2">
         <div class="field">
           <label for="category">বিভাগ</label>
-          <select class="select" id="category" name="category">${[...new Set([...CATEGORIES, card.category])].map((c) => `<option ${c === card.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <select class="select" id="category" name="category">${catOptions(card.category)}</select>
         </div>
         <div class="field">
           <label for="date">তারিখ</label>
@@ -592,6 +607,7 @@ function vEditor(id) {
     card.headline = f.headline.value.trim();
     card.tagline = f.tagline.value.trim();
     card.body = f.body.value.trim();
+    if (f.category.value === NEW_CAT) { addCatInline(f.category, card); return; }
     card.category = f.category.value;
     card.date = f.date.value || todayISO();
     card.frame = f.frame.value;
@@ -654,6 +670,128 @@ function vTicker() {
   };
 }
 
+/* বিভাগ: সাইটের প্রচ্ছদে বোতাম হয়ে দেখায় (যেগুলোতে প্রকাশিত কার্ড আছে) */
+const NEW_CAT = '__new__';
+const catNames = () => S.categories.map((c) => c.name);
+function catOptions(current) {
+  const names = [...new Set([...catNames(), ...(current ? [current] : [])])];
+  return names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)}${catNames().includes(n) ? '' : ' (তালিকায় নেই)'}</option>`).join('')
+    + (S.canWrite ? `<option value="${NEW_CAT}">+ নতুন বিভাগ যোগ করুন…</option>` : '');
+}
+// লিংকের জন্য ইংরেজি অংশ: বাংলা নাম থেকে বানানো যায় না, তাই ক্রমিক নম্বর (অ্যাডমিন বদলাতে পারেন)
+function freeSlug(list) {
+  const used = new Set(list.map((c) => c.slug));
+  let i = list.length + 1;
+  while (used.has('category-' + i)) i++;
+  return 'category-' + i;
+}
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+async function addCategory(name) {
+  name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) return null;
+  if (catNames().includes(name)) return name;
+  const list = S.categories.map((c) => ({ ...c, old: c.name }));
+  list.push({ name, slug: freeSlug(list), icon: 'layers' });
+  return (await Live.saveSite({ categories: list })) ? name : null;
+}
+// কার্ড এডিটরের ড্রপডাউন থেকেই নতুন বিভাগ
+async function addCatInline(sel, card) {
+  sel.value = card.category; // input আর change দুটো ঘটনাই আসে, দ্বিতীয়বার যেন আবার না জিজ্ঞেস করে
+  const name = prompt('নতুন বিভাগের নাম');
+  const added = name && (await addCategory(name));
+  if (added) { card.category = added; toast('নতুন বিভাগ যোগ হয়েছে', true); }
+  sel.innerHTML = catOptions(card.category);
+  sel.value = card.category;
+  sel.form.oninput();
+}
+let iconOpen = -1;
+function vCats() {
+  const w = S.canWrite;
+  const cats = S.categories;
+  const count = (n) => S.cards.filter((c) => c.category === n).length;
+  const pubCount = (n) => S.cards.filter((c) => c.category === n && c.status === 'published').length;
+  // তালিকার বাইরে থাকা পুরোনো বিভাগের কার্ড
+  const orphans = [...new Set(S.cards.map((c) => c.category).filter((n) => n && !catNames().includes(n)))].map((n) => [n, count(n)]);
+  view.innerHTML = notices() + `<div class="narrow">
+    ${orphans.length ? `<section class="panel cat-orph"><div class="panel-h"><h2>তালিকার বাইরের বিভাগ</h2><span class="muted-sm">এগুলোর কার্ড প্রচ্ছদে শুধু “সব” এ দেখায়</span></div>
+      <ul class="panel-b">${orphans.map(([n, k]) => `<li><span>${esc(n)} <span class="muted-sm num">${bn(k)}টি কার্ড</span></span>
+        ${w ? `<span class="cat-orph-act"><select class="select" data-move="${esc(n)}" aria-label="${esc(n)} এর কার্ড সরান"><option value="">অন্য বিভাগে সরান…</option>${cats.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select>
+        <button class="btn btn-sm" data-adopt="${esc(n)}">${icon('plus', 16)}বিভাগ হিসেবে যোগ</button></span>` : ''}</li>`).join('')}</ul></section>` : ''}
+    <section class="panel">
+    <div class="panel-h"><h2>বিভাগের তালিকা</h2><span class="muted-sm">উপরেরটি আগে দেখাবে · কার্ড না থাকলে সাইটে লুকানো থাকে</span></div>
+    <ol class="cat-list" id="cl">${cats.map((c, i) => `
+      <li data-i="${i}">
+        <button type="button" class="cat-ico" data-icon="${i}" aria-label="আইকন বদলান" title="আইকন বদলান" ${w ? '' : 'disabled'}>${icon(c.icon || 'layers', 18)}</button>
+        <span class="cat-f">
+          <input class="input" name="name" value="${esc(c.name)}" aria-label="বিভাগের নাম" ${w ? '' : 'readonly'}>
+          <span class="cat-sub"><span class="muted-sm">/section/</span><input class="input cat-slug" name="slug" value="${esc(c.slug)}" aria-label="লিংক (ইংরেজি)" ${w ? '' : 'readonly'} spellcheck="false"><span class="muted-sm num">${bn(pubCount(c.name))}টি প্রকাশিত${count(c.name) > pubCount(c.name) ? `, ${bn(count(c.name) - pubCount(c.name))}টি খসড়া` : ''}</span></span>
+        </span>
+        ${w ? `<span class="cat-act">
+          <button class="btn btn-ghost btn-sm icon-btn" data-up="${i}" aria-label="উপরে" ${i ? '' : 'disabled'}>${icon('arrow-up', 16)}</button>
+          <button class="btn btn-ghost btn-sm icon-btn" data-down="${i}" aria-label="নিচে" ${i < cats.length - 1 ? '' : 'disabled'}>${icon('arrow-down', 16)}</button>
+          <button class="btn btn-ghost btn-sm icon-btn" data-del="${i}" aria-label="মুছুন">${icon('trash-2', 16)}</button></span>` : ''}
+        ${iconOpen === i && w ? `<div class="cat-icons" role="group" aria-label="আইকন">${CAT_ICONS.map((n) => `<button type="button" class="${n === c.icon ? 'on' : ''}" data-pick="${n}" aria-label="${n}">${icon(n, 18)}</button>`).join('')}</div>` : ''}
+      </li>`).join('') || '<li class="muted-sm cat-none">কোনো বিভাগ নেই</li>'}</ol>
+    ${w ? `<form class="tk-add" id="ca"><input class="input" name="n" placeholder="নতুন বিভাগের নাম, যেমন: খেলাধুলা" maxlength="60"><button class="btn btn-primary">${icon('plus', 16)}যোগ করুন</button></form>` : ''}
+  </section></div>`;
+  bindNotices();
+  if (!w) return;
+  const list = () => S.categories.map((c) => ({ ...c, old: c.name }));
+  const save = async (next, msg) => { if (await Live.saveSite({ categories: next })) { if (msg) toast(msg); } vCats(); };
+  $('#cl').onchange = async (e) => {
+    const li = e.target.closest('li[data-i]');
+    if (!li) return;
+    const i = +li.dataset.i, next = list();
+    if (e.target.name === 'name') {
+      const v = e.target.value.replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!v || next.some((c, j) => j !== i && c.name === v)) { toast(v ? 'এই নামে বিভাগ আগেই আছে' : 'নাম খালি রাখা যাবে না'); e.target.value = next[i].name; return; }
+      next[i].name = v;
+      return save(next, count(next[i].old) ? 'নাম বদলেছে, এই বিভাগের কার্ডগুলোও নতুন নাম পেয়েছে' : 'নাম বদলেছে');
+    }
+    if (e.target.name === 'slug') {
+      const v = e.target.value.toLowerCase().trim().replace(/[\s_]+/g, '-');
+      if (!SLUG_RE.test(v) || v.length > 60 || next.some((c, j) => j !== i && c.slug === v)) { toast('লিংকে শুধু ইংরেজি ছোট অক্ষর, সংখ্যা আর - চলে, আর প্রতিটা আলাদা হতে হবে'); e.target.value = next[i].slug; return; }
+      next[i].slug = v;
+      return save(next, 'লিংক বদলেছে');
+    }
+  };
+  $('#cl').onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const next = list();
+    if (b.dataset.icon != null) { iconOpen = iconOpen === +b.dataset.icon ? -1 : +b.dataset.icon; return vCats(); }
+    if (b.dataset.pick) { next[iconOpen].icon = b.dataset.pick; iconOpen = -1; return save(next); }
+    const swap = (i, j) => { [next[i], next[j]] = [next[j], next[i]]; iconOpen = -1; return save(next); };
+    if (b.dataset.up) return swap(+b.dataset.up, +b.dataset.up - 1);
+    if (b.dataset.down) return swap(+b.dataset.down, +b.dataset.down + 1);
+    if (b.dataset.del) {
+      const i = +b.dataset.del, k = count(next[i].name);
+      if (k && !confirm(`“${next[i].name}” বিভাগে ${bn(k)}টি ফটোকার্ড আছে। মুছলে কার্ডগুলো থাকবে, কিন্তু প্রচ্ছদে শুধু “সব” এ দেখাবে। মুছবেন?`)) return;
+      next.splice(i, 1); iconOpen = -1;
+      return save(next, 'বিভাগ মুছে ফেলা হয়েছে');
+    }
+  };
+  $('#ca').onsubmit = async (e) => {
+    e.preventDefault();
+    const v = e.target.n.value;
+    if (!v.trim()) return;
+    if (catNames().includes(v.replace(/\s+/g, ' ').trim())) { toast('এই নামে বিভাগ আগেই আছে'); return; }
+    if (await addCategory(v)) { toast('বিভাগ যোগ হয়েছে', true); vCats(); }
+  };
+  view.querySelectorAll('[data-adopt]').forEach((b) => (b.onclick = async () => { if (await addCategory(b.dataset.adopt)) { toast('বিভাগ যোগ হয়েছে', true); vCats(); } }));
+  view.querySelectorAll('[data-move]').forEach((sel) => (sel.onchange = async () => {
+    const to = sel.value, from = sel.dataset.move;
+    if (!to) return;
+    const list2 = S.cards.filter((c) => c.category === from);
+    if (!confirm(`“${from}” এর ${bn(list2.length)}টি কার্ড “${to}” বিভাগে সরানো হবে। ঠিক আছে?`)) { sel.value = ''; return; }
+    sel.disabled = true;
+    let ok = true;
+    for (const c of list2) ok = (await Live.saveCard({ ...c, category: to })) && ok;
+    if (ok) toast(`${bn(list2.length)}টি কার্ড সরানো হয়েছে`, true);
+    vCats();
+  }));
+}
+
 function vLead() {
   const l = S.lead || { category: '', label: '', title: '', summary: '', image: '', author: '', updated: '' };
   view.innerHTML = notices() + `<div class="narrow"><form class="panel form panel-b" id="lf">
@@ -662,7 +800,7 @@ function vLead() {
     <div class="field"><label for="ls">সারসংক্ষেপ <span class="hint">প্রচ্ছদে শিরোনামের নিচে</span></label><textarea class="textarea" id="ls" name="summary" rows="3">${esc(l.summary)}</textarea></div>
     <div class="field"><label for="lb">বিস্তারিত সংবাদ <span class="hint">সংবাদের পাতায় দেখাবে</span></label><textarea class="textarea" id="lb" name="body" rows="8">${esc(l.body || '')}</textarea></div>
     <div class="row2">
-      <div class="field"><label for="lc">বিভাগ</label><input class="input" id="lc" name="category" value="${esc(l.category)}"></div>
+      <div class="field"><label for="lc">বিভাগ</label><input class="input" id="lc" name="category" value="${esc(l.category)}" list="lcList"><datalist id="lcList">${S.categories.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></div>
       <div class="field"><label for="ll">লেবেল</label><input class="input" id="ll" name="label" value="${esc(l.label)}"></div>
     </div>
     <div class="field"><label for="la">প্রতিবেদক</label><input class="input" id="la" name="author" value="${esc(l.author)}"></div>
@@ -1088,7 +1226,7 @@ function adminRender(name) {
     return;
   }
   const views = { 'admin': vDashboard, 'admin-new': () => vEditor(), 'admin-edit': () => (editingId ? vEditor(editingId) : vCards()),
-    'admin-cards': vCards, 'admin-ticker': vTicker, 'admin-lead': vLead, 'admin-video': vVideo, 'admin-site': vSite, 'admin-stats': vStats };
+    'admin-cards': vCards, 'admin-ticker': vTicker, 'admin-cats': vCats, 'admin-lead': vLead, 'admin-video': vVideo, 'admin-site': vSite, 'admin-stats': vStats };
   (views[name] || vDashboard)();
   $('#barTitle').textContent = TITLES[name] || TITLES.admin;
   $('#navCount').textContent = bn(S.cards.length);

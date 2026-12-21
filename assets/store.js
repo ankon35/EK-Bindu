@@ -7,7 +7,18 @@ const FRAMES = {
   cobalt:  { name: 'নীল', color: '#2f62d9' },
 };
 
-const CATEGORIES = ['জাতীয়', 'রাজনীতি', 'অর্থনীতি', 'খেলাধুলা', 'আন্তর্জাতিক', 'বিনোদন', 'প্রযুক্তি', 'উক্তি'];
+// শুরুর বিভাগ। আসল তালিকা অ্যাডমিন প্যানেল থেকে আসে (Supabase এ categories টেবিল)
+const CATEGORIES = [
+  { name: 'শীর্ষ ফটোকার্ড', slug: 'top-photocards', icon: 'image' },
+  { name: 'সর্বশেষ আপডেট', slug: 'latest-updates', icon: 'clock' },
+  { name: 'শীর্ষ জাতীয় খবর', slug: 'national', icon: 'landmark' },
+  { name: 'শীর্ষ আন্তর্জাতিক', slug: 'international', icon: 'globe' },
+  { name: 'বাড়ি বিক্রি', slug: 'house-sale', icon: 'house' },
+  { name: 'গাড়ি বিক্রি', slug: 'car-sale', icon: 'car' },
+  { name: 'সফলতার গল্প', slug: 'success-stories', icon: 'trophy' },
+];
+// বিভাগের আইকন বেছে নেওয়ার তালিকা
+const CAT_ICONS = ['image', 'clock', 'landmark', 'globe', 'house', 'car', 'trophy', 'newspaper', 'flame', 'zap', 'star', 'award', 'heart', 'briefcase', 'megaphone', 'flag', 'building-2', 'users', 'tag', 'shopping-bag', 'sparkles', 'trending-up', 'circle-play', 'layers'];
 
 const SEED = {
   settings: {
@@ -24,6 +35,7 @@ const SEED = {
       { name: 'IBL International', url: 'https://www.facebook.com/iblinternational' },
     ],
   },
+  categories: CATEGORIES,
   ticker: [
     'রাজধানীতে নতুন বৈদ্যুতিক বাস সার্ভিস চালু হচ্ছে আগামী সপ্তাহ থেকে',
     'আবহাওয়া অধিদপ্তরের সর্বশেষ পূর্বাভাস প্রকাশিত, উত্তরে শীত বাড়বে',
@@ -31,28 +43,28 @@ const SEED = {
     'শীতকালীন ফলের বাজারে দাম কমেছে, খুশি ক্রেতারা',
   ],
   cards: [
-    { id: 'c1', status: 'published', category: 'জাতীয়', frame: 'crimson', breaking: true,
+    { id: 'c1', status: 'published', category: 'শীর্ষ জাতীয় খবর', frame: 'crimson', breaking: true,
       headline: 'রাজধানীতে চালু হচ্ছে বৈদ্যুতিক বাস: অফিস সময়ে প্রতি ১০ মিনিট পরপর ছাড়বে',
       tagline: 'সূত্র: সড়ক পরিবহন কর্তৃপক্ষ', image: 'img/bus.jpg', date: '2026-12-05', shares: 5400, body: "রাজধানীর যানজট কমাতে আগামী সপ্তাহ থেকে তিনটি রুটে বৈদ্যুতিক বাস চালু হচ্ছে। প্রথম ধাপে মোট ৬০টি বাস চলবে, অফিস সময়ে প্রতি ১০ মিনিট পরপর এবং অন্য সময়ে ২০ মিনিট পরপর বাস ছাড়বে।\n\nকর্তৃপক্ষ জানিয়েছে, ভাড়া হবে বর্তমান এসি বাসের সমান। যাত্রীরা র‍্যাপিড পাস ও মোবাইল অ্যাপে ভাড়া দিতে পারবেন। প্রতিটি টার্মিনালে চার্জিং স্টেশন বসানোর কাজ শেষ পর্যায়ে।\n\nপরিবহন বিশেষজ্ঞরা বলছেন, নিয়মিত সময়সূচি মানা গেলে ব্যক্তিগত গাড়ির ব্যবহার কিছুটা কমবে এবং শব্দ ও বায়ুদূষণও কমবে।" },
-    { id: 'c2', status: 'published', category: 'অর্থনীতি', frame: 'teal', breaking: false,
+    { id: 'c2', status: 'published', category: 'সর্বশেষ আপডেট', frame: 'teal', breaking: false,
       headline: 'শীতের শুরুতে ফলের বাজারে স্বস্তি, কমলা আর মাল্টার দাম কমেছে কেজিতে ৪০ টাকা',
       tagline: 'কারওয়ান বাজার থেকে নিজস্ব প্রতিবেদক', image: 'img/market.jpg', date: '2026-12-05', shares: 3200, body: "শীত মৌসুমের শুরুতে দেশি ও আমদানি করা ফলের সরবরাহ বেড়েছে। কারওয়ান বাজারে গত সপ্তাহের তুলনায় কমলা ও মাল্টার দাম কেজিতে ৩০ থেকে ৪০ টাকা কমেছে।\n\nপাইকারি ব্যবসায়ীরা জানান, বন্দরে আটকে থাকা চালান খালাস হওয়ায় বাজারে সরবরাহ স্বাভাবিক হয়েছে। খুচরা বাজারেও এর প্রভাব পড়তে শুরু করেছে।\n\nক্রেতারা বলছেন, দাম কমলেও আপেল ও আঙুরের দাম এখনো আগের মতোই রয়েছে।" },
-    { id: 'c3', status: 'published', category: 'বিনোদন', frame: 'amber', breaking: false,
+    { id: 'c3', status: 'published', category: 'শীর্ষ ফটোকার্ড', frame: 'amber', breaking: false,
       headline: 'রাজধানীতে শুরু হলো তিন দিনের শীতকালীন ফুলমেলা, প্রথম দিনেই দর্শনার্থীর ভিড়',
       tagline: 'শিল্পকলা একাডেমি প্রাঙ্গণে', image: 'img/flower.jpg', date: '2026-12-05', shares: 980, body: "শিল্পকলা একাডেমি প্রাঙ্গণে শুরু হয়েছে তিন দিনের শীতকালীন ফুলমেলা। দেশের বিভিন্ন জেলার ৪০টির বেশি নার্সারি এবারের মেলায় অংশ নিচ্ছে।\n\nমেলায় ডালিয়া, চন্দ্রমল্লিকা, গাঁদা ও নানা জাতের গোলাপের চারা পাওয়া যাচ্ছে। প্রথম দিনেই হাজারো দর্শনার্থী মেলায় এসেছেন। মেলা চলবে প্রতিদিন সকাল ১০টা থেকে রাত ৮টা পর্যন্ত।" },
-    { id: 'c4', status: 'published', category: 'জাতীয়', frame: 'cobalt', breaking: false,
+    { id: 'c4', status: 'published', category: 'শীর্ষ জাতীয় খবর', frame: 'cobalt', breaking: false,
       headline: 'শীতের ছুটিতে জমে উঠেছে ঐতিহাসিক স্থাপনাগুলো, হোটেল-মোটেলে উপচে পড়া ভিড়',
       tagline: 'পর্যটন করপোরেশন', image: 'img/heritage.jpg', date: '2026-12-04', shares: 6100, body: "শীতের ছুটিতে দেশের ঐতিহাসিক স্থাপনাগুলোতে পর্যটকের ভিড় বেড়েছে। বিভিন্ন জেলার প্রত্নস্থল ও জাদুঘরে গত দুই সপ্তাহে দর্শনার্থী আগের বছরের তুলনায় প্রায় দ্বিগুণ।\n\nস্থানীয় হোটেল-মোটেলগুলোর বেশির ভাগ কক্ষ আগামী দুই সপ্তাহের জন্য অগ্রিম বুকিং হয়ে গেছে। পর্যটন করপোরেশন ভিড় সামলাতে অতিরিক্ত গাইড নিয়োগ দিয়েছে।" },
-    { id: 'c5', status: 'published', category: 'আন্তর্জাতিক', frame: 'crimson', breaking: false,
+    { id: 'c5', status: 'published', category: 'শীর্ষ আন্তর্জাতিক', frame: 'crimson', breaking: false,
       headline: 'এশিয়ার পর্যটন খাতে ঘুরে দাঁড়ানোর গল্প, এক বছরে পর্যটক বেড়েছে ২২ শতাংশ',
       tagline: 'আন্তর্জাতিক ডেস্ক', image: 'img/tourism.jpg', date: '2026-12-05', shares: 0, body: "করোনার পর ধাক্কা সামলে এশিয়ার পর্যটন খাত আবার ঘুরে দাঁড়িয়েছে। আঞ্চলিক পর্যটন সংস্থার হিসাবে গত এক বছরে এই অঞ্চলে পর্যটক বেড়েছে ২২ শতাংশ।\n\nবিশ্লেষকরা বলছেন, সহজ ভিসা নীতি ও নতুন বিমান রুট এই প্রবৃদ্ধির বড় কারণ।" },
-    { id: 'c6', status: 'published', category: 'উক্তি', frame: 'amber', breaking: false,
+    { id: 'c6', status: 'published', category: 'সফলতার গল্প', frame: 'amber', breaking: false,
       headline: 'পরিবেশবান্ধব কারখানাই আগামী দিনের রপ্তানির সবচেয়ে বড় ভরসা',
       tagline: 'রপ্তানিকারকদের মতবিনিময় সভায় এক বক্তা', image: '', date: '2026-12-05', shares: 1450, body: "রপ্তানিকারকদের এক মতবিনিময় সভায় বক্তারা বলেন, ইউরোপ ও আমেরিকার ক্রেতারা এখন পরিবেশবান্ধব কারখানায় তৈরি পণ্যকে অগ্রাধিকার দিচ্ছেন।\n\nসভায় জানানো হয়, দেশে সবুজ কারখানার সংখ্যা প্রতিবছর বাড়ছে এবং এর সুফল রপ্তানি আয়ে দেখা যাচ্ছে।" },
-    { id: 'c7', status: 'published', category: 'খেলাধুলা', frame: 'teal', breaking: false,
+    { id: 'c7', status: 'published', category: 'সর্বশেষ আপডেট', frame: 'teal', breaking: false,
       headline: 'জাতীয় স্কুল ক্রিকেটের ফাইনাল আজ, মুখোমুখি রাজশাহী ও সিলেট',
       tagline: 'খেলা শুরু দুপুর ২টায়', image: '', date: '2026-12-05', shares: 2100, body: "জাতীয় স্কুল ক্রিকেট টুর্নামেন্টের ফাইনালে আজ মুখোমুখি হচ্ছে রাজশাহী ও সিলেট বিভাগ। খেলা শুরু হবে দুপুর দুইটায়।\n\nদুই দলই গ্রুপ পর্বে অপরাজিত থেকে ফাইনালে উঠেছে। চ্যাম্পিয়ন দলের পাঁচজন খেলোয়াড় বয়সভিত্তিক জাতীয় দলের ক্যাম্পে ডাক পাবেন।" },
-    { id: 'c8', status: 'published', category: 'প্রযুক্তি', frame: 'cobalt', breaking: false,
+    { id: 'c8', status: 'published', category: 'সফলতার গল্প', frame: 'cobalt', breaking: false,
       headline: 'দেশের ৬৪ জেলায় চালু হলো বিনামূল্যে ফ্রিল্যান্সিং প্রশিক্ষণ, প্রথম ধাপে ১০ হাজার তরুণ',
       tagline: 'তথ্যপ্রযুক্তি বিভাগ', image: 'img/office.jpg', date: '2026-12-04', shares: 1800, body: "তরুণদের অনলাইনে আয়ের পথ খুলে দিতে দেশের ৬৪ জেলায় একযোগে বিনামূল্যে ফ্রিল্যান্সিং প্রশিক্ষণ শুরু হয়েছে। প্রথম ধাপে ১০ হাজার তরুণ-তরুণী তিন মাসের এই প্রশিক্ষণ পাবেন।\n\nপ্রশিক্ষণে গ্রাফিক ডিজাইন, ওয়েব ডেভেলপমেন্ট ও ডিজিটাল মার্কেটিং শেখানো হবে। প্রতিটি জেলা শহরের তথ্যপ্রযুক্তি কেন্দ্রে সপ্তাহে চার দিন ক্লাস হবে।\n\nআয়োজকরা জানিয়েছেন, প্রশিক্ষণ শেষে সেরা অংশগ্রহণকারীদের দেশি প্রতিষ্ঠানে শিক্ষানবিশ হিসেবে কাজের সুযোগ দেওয়া হবে।" },
   ],
@@ -88,6 +100,7 @@ const Live = (() => {
   const state = () => ({ mode, canWrite, error, user: authUser,
     needsLogin: mode === 'supabase' && !authUser,
     settings: site?.settings || SEED.settings, ticker: site?.ticker || [], lead: site?.lead || null,
+    categories: Array.isArray(site?.categories) ? site.categories : CATEGORIES,
     mostRead: site?.mostRead || [], videos: site?.videos || [], cards,
     empty: (mode === 'live' && siteReady && !site) || (mode === 'supabase' && siteReady && !site?.hasSettings && !cards.length) });
   const emit = () => subs.forEach((f) => f(state()));
@@ -135,6 +148,7 @@ const Live = (() => {
       settings: raw.settings ? { ...SEED.settings, ...raw.settings } : SEED.settings,
       lead: l ? { category: l.category, label: l.label, title: l.title, summary: l.summary, body: l.body, image: l.image, author: l.author, updated: l.updated_label } : null,
       ticker: raw.ticker.map((t) => t.text),
+      categories: Array.isArray(raw.categories) ? raw.categories.map((c) => ({ name: c.name, slug: c.slug, icon: c.icon })) : null,
       videos: raw.videos.map((v) => ({ yt: v.yt_id, title: v.title, dur: v.duration })),
     };
     cards = raw.cards;
@@ -144,21 +158,23 @@ const Live = (() => {
   // বদল না হলে আবার আঁকার দরকার নেই (প্রথম HTML সার্ভার থেকে এলে ছবি ঝিলমিল করে না)
   const pick = (o, keys) => (o ? keys.map((k) => o[k] ?? null) : null);
   const sig = () => JSON.stringify([mode, canWrite, authUser, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners', 'ads_client', 'ads_slots', 'socials', 'links', 'logo']),
-    pick(site?.lead, ['category', 'label', 'title', 'summary', 'image', 'author', 'updated']), site?.ticker, site?.videos,
+    pick(site?.lead, ['category', 'label', 'title', 'summary', 'image', 'author', 'updated']), site?.ticker, site?.categories, site?.videos,
     cards.map((c) => pick(c, CARD_FIELDS.filter((k) => k !== 'body'))).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
   let lastSig = '', wantFull = false, full = false;
 
   async function sbLoad() {
     try {
-      const [st, ld, tk, vd, cd] = await Promise.all([
+      const [st, ld, tk, vd, cd, ct] = await Promise.all([
         sb.from('settings').select('name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links,logo').eq('id', 1).maybeSingle(),
         sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),
         sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at').order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
+        // টেবিল না থাকলেও (পুরোনো ডেটাবেস) সাইট চলে, তখন শুরুর বিভাগগুলো
+        sb.from('categories').select('name,slug,icon').order('position').then((r) => r, () => ({ data: null })),
       ]);
       [st, ld, tk, vd, cd].forEach(sbOk);
-      sbApply({ settings: st.data, lead: ld.data, ticker: tk.data, videos: vd.data, cards: cd.data });
+      sbApply({ settings: st.data, lead: ld.data, ticker: tk.data, videos: vd.data, cards: cd.data, categories: ct.error ? null : ct.data });
       full = true;
     } catch (e) {
       if (boot && !full && !wantFull) return; // সার্ভারের ডেটা দিয়েই পাতা চলছে
@@ -253,15 +269,25 @@ const Live = (() => {
     if (patch.settings) sbOk(await sb.from('settings').upsert({ id: 1, ...patch.settings }));
     if (patch.lead) sbOk(await sb.from('lead_story').upsert(leadToRow(patch.lead)));
     if (patch.ticker) sbOk(await sb.rpc('replace_ticker', { items: patch.ticker }));
+    if (patch.categories) sbOk(await sb.rpc('replace_categories', { items: patch.categories.map((c) => ({ name: c.name, slug: c.slug, icon: c.icon || 'layers', old: c.old || '' })) }));
     if (patch.videos) sbOk(await sb.rpc('replace_videos', { items: patch.videos.map((v) => ({ yt_id: v.yt, title: v.title || '', duration: v.dur || '' })) }));
   }
   async function saveSite(patch) {
-    site = { ...(site || {}), ...structuredClone(patch) };
+    // বিভাগের নাম বদলালে (old → name) সেই বিভাগের কার্ড আর প্রধান সংবাদও নতুন নাম পায়
+    const renamed = [];
+    const clean = structuredClone(patch);
+    if (clean.categories) {
+      const map = new Map(clean.categories.filter((c) => c.old && c.old !== c.name).map((c) => [c.old, c.name]));
+      cards.forEach((c) => { if (map.has(c.category)) { c.category = map.get(c.category); renamed.push(c); } });
+      if (site?.lead && map.has(site.lead.category)) site.lead = { ...site.lead, category: map.get(site.lead.category) };
+      clean.categories = clean.categories.map(({ name, slug, icon }) => ({ name, slug, icon: icon || 'layers' }));
+    }
+    site = { ...(site || {}), ...clean };
     emit();
     if (mode === 'local') return persistLocal();
     if (mode === 'supabase') return queue(() => sbSaveSite(patch)).then(() => true, onWriteError);
     const body = structuredClone(site);
-    return queue(() => db.doc('site/main').set(body)).then(() => true, onWriteError);
+    return queue(() => Promise.all([db.doc('site/main').set(body), ...renamed.map((c) => db.collection('cards').doc(c.id).set(strip(c)))])).then(() => true, onWriteError);
   }
   // ---------- পাঠক গোনা ----------
   // ব্রাউজারে একটা এলোমেলো আইডি; নাম, ইমেইল বা IP কিছুই নয়

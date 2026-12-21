@@ -318,3 +318,21 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 /* WebP এর জন্য <picture>; লেআউট আগের মতো img নিজেই ঠিক করে */
 .site picture { display: contents; }
 .site .nf-title { margin: 0 0 8px; font: 400 28px/1.3 var(--serif); color: var(--ink, inherit); }
+
+/* বিভাগ বোতাম: বিজ্ঞাপনের নিচে, ফটোকার্ডের উপরে */
+.site .cat-bar { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 14px; margin: 0 0 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+.site .cat-bar:empty { display: none; }
+.site .cat-bar::-webkit-scrollbar { display: none; }
+.site .cat-pill { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px 6px 6px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--card); color: var(--text); font-size: 14px; font-weight: 500; white-space: nowrap; text-decoration: none; scroll-snap-align: start; transition: background .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease); }
+.site .cat-pill:hover { border-color: rgba(238, 240, 245, .28); background: var(--raised); }
+.site .cat-pill:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.site .cat-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(238, 240, 245, .08); color: var(--muted); }
+.site .cat-pill.on { border-color: transparent; background: linear-gradient(135deg, #ef3a5d, var(--accent) 55%, #a8122f); color: #fff; box-shadow: 0 6px 18px rgba(216, 30, 68, .38); }
+.site .cat-pill.on .cat-ic { background: rgba(255, 255, 255, .2); color: #fff; }
+.site .cat-more-row { display: flex; justify-content: center; margin-top: 24px; }
+.site .cat-more-row:empty { display: none; }
+.site .cat-more { gap: 8px; }
+@media (max-width: 760px) {
+  .site .cat-bar { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; scroll-padding-left: 16px; }
+  .site .cat-pill { font-size: 13px; padding-right: 14px; }
+}

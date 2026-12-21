@@ -2,8 +2,10 @@
    তাই প্রথম HTML আর পরে জাভাস্ক্রিপ্টে আঁকা পাতা হুবহু এক থাকে।
    নির্ভর করে store.js এর esc, bn, bnDate, bnCount, safeImg, FRAMES আর icons.js এর icon এর ওপর। */
 const View = (() => {
-  const SECTIONS = { national: 'জাতীয়', politics: 'রাজনীতি', economy: 'অর্থনীতি', sports: 'খেলাধুলা', international: 'আন্তর্জাতিক', entertainment: 'বিনোদন', technology: 'প্রযুক্তি', quote: 'উক্তি' };
-  const slugOf = (cat) => Object.keys(SECTIONS).find((k) => SECTIONS[k] === cat);
+  // বিভাগ অ্যাডমিন প্যানেল থেকে আসে: [{ name, slug, icon }]
+  const catList = (st) => (st && Array.isArray(st.categories) ? st.categories : CATEGORIES);
+  const catBySlug = (st, slug) => catList(st).find((c) => c.slug === slug) || null;
+  const slugOf = (st, name) => (catList(st).find((c) => c.name === name) || {}).slug;
   const byDate = (a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id);
   const published = (cards) => cards.filter((c) => c.status === 'published').sort(byDate);
   const frameOf = (c) => (FRAMES[c.frame] || FRAMES.crimson).color;
@@ -101,6 +103,28 @@ const View = (() => {
         </div>
       </a>`;
   }
+
+  // প্রচ্ছদের বিভাগ বোতাম: আগে "সব", তারপর যে বিভাগে অন্তত একটা প্রকাশিত কার্ড আছে
+  const liveCats = (st, pub) => catList(st).filter((c) => pub.some((x) => x.category === c.name));
+  // ?cat=slug থাকলে সেই বিভাগের কার্ড, না থাকলে বা অচেনা হলে সব
+  function homeCards(st, pub, slug) {
+    const cats = liveCats(st, pub);
+    const active = (slug && cats.find((c) => c.slug === slug)) || null;
+    const list = active ? pub.filter((c) => c.category === active.name) : pub;
+    return { cats, active, list };
+  }
+  const catHref = (c) => (c ? '/?cat=' + encodeURIComponent(c.slug) : '/');
+  function catBar(cats, active) {
+    if (!cats.length) return '';
+    const pill = (c, label, ic) => {
+      const on = (c && active && c.slug === active.slug) || (!c && !active);
+      return `<a class="cat-pill${on ? ' on' : ''}" href="${catHref(c)}" data-cat="${c ? esc(c.slug) : ''}"${on ? ' aria-current="true"' : ''}><span class="cat-ic">${icon(ic, 14)}</span><span>${esc(label)}</span></a>`;
+    };
+    return pill(null, 'সব', 'layers') + cats.map((c) => pill(c, c.name, c.icon || 'layers')).join('');
+  }
+  // কার্ড গ্রিডের নিচে: বিভাগের আরও কার্ড থাকলে বিভাগের পাতার লিংক
+  const moreLink = (active, n, shown = 12) => (active && n > shown
+    ? `<a class="btn cat-more" href="${path.section(active.slug)}">${esc(active.name)} বিভাগের সব ${bn(n)}টি দেখুন${icon('arrow-right', 16)}</a>` : '');
 
   // বিজ্ঞাপনের জায়গা। অ্যাডসেন্স আইডি না থাকলে শুধু খালি জায়গা দেখায়
   const AD_SLOTS = { top: 'প্রথম পাতা, ব্রেকিং নিউজের নিচে', mid: 'প্রথম পাতা, ফটোকার্ডের নিচে', article: 'সংবাদ পাতা, লেখার নিচে', side: 'সংবাদ পাতা, ডান পাশে' };
@@ -211,7 +235,7 @@ const View = (() => {
     const related = pub.filter((c) => c.id !== id && (isLead || c.category === d.cat)).slice(0, 4);
     d.related = related;
     d.more = related.length ? related : pub.filter((c) => c.id !== id).slice(0, 4);
-    d.slug = slugOf(d.cat);
+    d.slug = slugOf(st, d.cat);
     return d;
   }
 
@@ -269,7 +293,7 @@ const View = (() => {
         count: search(published(st.cards), q).length, description: clip(`${brand} এ সংবাদ খুঁজুন।`) };
     }
     if (page === 'section') {
-      const cat = SECTIONS[arg];
+      const cat = (catBySlug(st, arg) || {}).name;
       if (!cat) return { title: `পাতাটি পাওয়া যায়নি | ${brand}`, path: null, status: 404 };
       const n = published(st.cards).filter((c) => c.category === cat).length;
       return { title: `${cat} সংবাদ | ${brand}`, path: path.section(arg), noindex: n === 0, count: n,
@@ -280,6 +304,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
+  return { catList, catBySlug, slugOf, liveCats, homeCards, catHref, catBar, moreLink, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();

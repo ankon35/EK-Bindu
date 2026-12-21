@@ -36,14 +36,15 @@ let memo = null; // গরম ফাংশনে কয়েক সেকেন
 export async function loadData() {
   if (!SB_URL || !SB_KEY) throw new Error('SUPABASE_URL / SUPABASE_ANON_KEY নেই');
   if (memo && Date.now() - memo.at < 15000) return memo.data;
-  const [settings, lead, ticker, videos, cards] = await Promise.all([
+  const [settings, lead, ticker, videos, cards, categories] = await Promise.all([
     sbGet('settings?select=name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links,logo&id=eq.1'),
     sbGet('lead_story?select=*&id=eq.1'),
     sbGet('ticker_items?select=text&order=position'),
     sbGet('videos?select=yt_id,title,duration&order=position'),
     sbGet(`cards?select=${CARD_COLS}&status=eq.published&order=date.desc,id.desc&limit=500`),
+    sbGet('categories?select=name,slug,icon&order=position').catch(() => null), // পুরোনো ডেটাবেসে টেবিল না থাকলে শুরুর বিভাগ
   ]);
-  const raw = { settings: settings[0] || null, lead: lead[0] || null, ticker, videos, cards };
+  const raw = { settings: settings[0] || null, lead: lead[0] || null, ticker, videos, cards, categories };
   memo = { at: Date.now(), data: raw };
   return raw;
 }
@@ -55,6 +56,7 @@ export function toState(raw) {
     settings: raw.settings ? { ...SEED.settings, ...raw.settings } : SEED.settings,
     lead: l ? { category: l.category, label: l.label, title: l.title, summary: l.summary, body: l.body, image: l.image, author: l.author, updated: l.updated_label, updated_at: l.updated_at } : null,
     ticker: raw.ticker.map((t) => t.text),
+    categories: Array.isArray(raw.categories) ? raw.categories : null,
     videos: raw.videos.map((v) => ({ yt: v.yt_id, title: v.title, dur: v.duration })),
     cards: raw.cards,
   };
@@ -112,7 +114,7 @@ function preloadFor(src, sizes) {
 }
 
 /* ---------- পাতা ---------- */
-export function renderPage({ raw, page, arg, base }) {
+export function renderPage({ raw, page, arg, base, cat = '' }) {
   const st = toState(raw);
   const s = st.settings, brand = s.name + s.suffix;
   const m = View.meta(st, page, arg);
@@ -175,8 +177,12 @@ export function renderPage({ raw, page, arg, base }) {
     h = fill(h, 'videoGrid', View.videos(st.videos));
     h = fill(h, 'adTop', View.ad('top', s));
     h = fill(h, 'adMid', View.ad('mid', s));
-    h = fill(h, 'cardCount', bn(pub.length) + 'টি');
-    h = fill(h, 'cardGrid', pub.slice(0, 12).map((c) => View.card(c, true)).join('') || View.empty('এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
+    // বিভাগ বোতাম; ?cat=slug দিয়ে শেয়ার করা লিংকে সেই বিভাগের কার্ডই প্রথমে আসে
+    const hc = View.homeCards(st, pub, cat);
+    h = fill(h, 'catBar', View.catBar(hc.cats, hc.active));
+    h = fill(h, 'cardCount', bn(hc.list.length) + 'টি');
+    h = fill(h, 'cardGrid', hc.list.slice(0, 12).map((c) => View.card(c, true)).join('') || View.empty(hc.active ? 'এই বিভাগে এখনো কোনো ফটোকার্ড নেই' : 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
+    h = fill(h, 'cardMore', View.moreLink(hc.active, hc.list.length));
     const heroImg = top ? safeImg(top.image) : st.lead && safeImg(st.lead.image);
     if (heroImg) preloadImg = preloadFor(heroImg, '(max-width: 820px) 100vw, 760px');
     jsonld = [
@@ -192,7 +198,7 @@ export function renderPage({ raw, page, arg, base }) {
     h = fill(h, 'secGrid', m.q ? list.map((c) => View.card(c, true)).join('') || View.empty('এই শব্দে কোনো সংবাদ পাওয়া যায়নি') : View.empty('উপরের বক্সে কিছু লিখে খুঁজুন'));
     jsonld = [];
   } else if (page === 'section') {
-    const cat = View.SECTIONS[arg];
+    const cat = View.catBySlug(st, arg).name;
     const list = pub.filter((c) => c.category === cat);
     h = fill(h, 'secCrumb', esc(cat));
     h = fill(h, 'secTitle', esc(cat));
@@ -256,8 +262,8 @@ export function sitemapXml(raw, base) {
   const newest = pub.reduce((a, c) => (day(c.updated_at) > a ? day(c.updated_at) : a), day(raw.lead?.updated_at) || '');
   const urls = [{ loc: '/', lastmod: newest }];
   if (st.lead) urls.push({ loc: '/news/lead', lastmod: day(raw.lead.updated_at) });
-  for (const [slug, cat] of Object.entries(View.SECTIONS)) {
-    const list = pub.filter((c) => c.category === cat);
+  for (const { slug, name } of View.catList(st)) {
+    const list = pub.filter((c) => c.category === name);
     if (list.length) urls.push({ loc: View.path.section(slug), lastmod: list.reduce((a, c) => (day(c.updated_at) > a ? day(c.updated_at) : a), '') });
   }
   for (const c of pub) urls.push({ loc: View.path.news(c.id), lastmod: day(c.updated_at) || c.date });

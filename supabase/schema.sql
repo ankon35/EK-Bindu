@@ -79,6 +79,26 @@ create table if not exists public.ticker_items (
   created_at timestamptz not null default now()
 );
 
+-- ---------- বিভাগ (ক্যাটাগরি) ----------
+-- অ্যাডমিন প্যানেল থেকে যোগ, নাম বদল, ক্রম বদল। কার্ডে বিভাগের নামটাই লেখা থাকে
+create table if not exists public.categories (
+  id         bigint generated always as identity primary key,
+  name       text not null unique check (char_length(name) between 1 and 60),
+  slug       text not null unique check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(slug) <= 60),
+  icon       text not null default 'layers' check (icon ~ '^[a-z0-9-]{1,40}$'),
+  position   integer not null default 0,
+  created_at timestamptz not null default now()
+);
+insert into public.categories (name, slug, icon, position) values
+  ('শীর্ষ ফটোকার্ড', 'top-photocards', 'image', 1),
+  ('সর্বশেষ আপডেট', 'latest-updates', 'clock', 2),
+  ('শীর্ষ জাতীয় খবর', 'national', 'landmark', 3),
+  ('শীর্ষ আন্তর্জাতিক', 'international', 'globe', 4),
+  ('বাড়ি বিক্রি', 'house-sale', 'house', 5),
+  ('গাড়ি বিক্রি', 'car-sale', 'car', 6),
+  ('সফলতার গল্প', 'success-stories', 'trophy', 7)
+on conflict do nothing;
+
 -- ---------- ভিডিও ----------
 create table if not exists public.videos (
   id         bigint generated always as identity primary key,
@@ -174,15 +194,42 @@ begin
 end;
 $$;
 
+-- বিভাগের পুরো তালিকা একসাথে। নাম বদলালে (old থেকে name) সেই বিভাগের কার্ড আর প্রধান সংবাদও নতুন নাম পায়
+create or replace function public.replace_categories(items jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'শুধু অ্যাডমিন বিভাগ বদলাতে পারবেন' using errcode = '42501';
+  end if;
+  update public.cards c set category = trim(v ->> 'name')
+  from jsonb_array_elements(coalesce(items, '[]'::jsonb)) as v
+  where coalesce(v ->> 'old', '') <> '' and c.category = v ->> 'old' and trim(v ->> 'name') <> v ->> 'old';
+  update public.lead_story l set category = trim(v ->> 'name')
+  from jsonb_array_elements(coalesce(items, '[]'::jsonb)) as v
+  where coalesce(v ->> 'old', '') <> '' and l.category = v ->> 'old' and trim(v ->> 'name') <> v ->> 'old';
+  delete from public.categories where true;
+  insert into public.categories (name, slug, icon, position)
+  select trim(v ->> 'name'), v ->> 'slug', coalesce(nullif(v ->> 'icon', ''), 'layers'), i::int
+  from jsonb_array_elements(coalesce(items, '[]'::jsonb)) with ordinality as u(v, i)
+  where char_length(trim(coalesce(v ->> 'name', ''))) > 0;
+end;
+$$;
+
 -- ---------- অনুমতি ----------
 grant usage on schema public to anon, authenticated;
-grant select on public.settings, public.lead_story, public.ticker_items, public.videos, public.cards to anon, authenticated;
-grant insert, update, delete on public.settings, public.lead_story, public.ticker_items, public.videos, public.cards to authenticated;
+grant select on public.settings, public.lead_story, public.ticker_items, public.categories, public.videos, public.cards to anon, authenticated;
+grant insert, update, delete on public.settings, public.lead_story, public.ticker_items, public.categories, public.videos, public.cards to authenticated;
 grant select on public.admins to anon, authenticated;
 revoke all on function public.replace_ticker(text[]) from public, anon;
 revoke all on function public.replace_videos(jsonb) from public, anon;
+revoke all on function public.replace_categories(jsonb) from public, anon;
 grant execute on function public.replace_ticker(text[]) to authenticated;
 grant execute on function public.replace_videos(jsonb) to authenticated;
+grant execute on function public.replace_categories(jsonb) to authenticated;
 grant execute on function public.is_admin() to anon, authenticated;
 
 -- ---------- Row Level Security ----------
@@ -191,6 +238,7 @@ alter table public.admins       enable row level security;
 alter table public.settings     enable row level security;
 alter table public.lead_story   enable row level security;
 alter table public.ticker_items enable row level security;
+alter table public.categories   enable row level security;
 alter table public.videos       enable row level security;
 alter table public.cards        enable row level security;
 
@@ -207,6 +255,9 @@ create policy "public read" on public.lead_story for select to anon, authenticat
 drop policy if exists "public read" on public.ticker_items;
 create policy "public read" on public.ticker_items for select to anon, authenticated using (true);
 
+drop policy if exists "public read" on public.categories;
+create policy "public read" on public.categories for select to anon, authenticated using (true);
+
 drop policy if exists "public read" on public.videos;
 create policy "public read" on public.videos for select to anon, authenticated using (true);
 
@@ -218,7 +269,7 @@ create policy "public read published" on public.cards for select to anon, authen
 do $$
 declare t text;
 begin
-  foreach t in array array['settings', 'lead_story', 'ticker_items', 'videos', 'cards'] loop
+  foreach t in array array['settings', 'lead_story', 'ticker_items', 'categories', 'videos', 'cards'] loop
     execute format('drop policy if exists "admin write" on public.%I', t);
     execute format('drop policy if exists "admin insert" on public.%I', t);
     execute format('drop policy if exists "admin update" on public.%I', t);
@@ -252,7 +303,7 @@ create policy "images admin delete" on storage.objects for delete to authenticat
 do $$
 declare t text;
 begin
-  foreach t in array array['settings', 'lead_story', 'ticker_items', 'videos', 'cards'] loop
+  foreach t in array array['settings', 'lead_story', 'ticker_items', 'categories', 'videos', 'cards'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

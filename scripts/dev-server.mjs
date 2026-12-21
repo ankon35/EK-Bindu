@@ -39,7 +39,7 @@ createServer(async (req, res) => {
     } catch { /* নিচে 404 পাতা */ }
   }
   let m, q;
-  if (p === '/') q = 'route=home';
+  if (p === '/') q = 'route=home&cat=' + encodeURIComponent(url.searchParams.get('cat') || '');
   else if ((m = /^\/section\/([^/]+)$/.exec(p))) q = 'route=section&arg=' + encodeURIComponent(m[1]);
   else if ((m = /^\/news\/([^/]+)$/.exec(p))) q = 'route=news&arg=' + encodeURIComponent(m[1]);
   else if (p === '/admin') q = 'route=admin';

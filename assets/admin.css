@@ -275,3 +275,31 @@
 .shell .logo-row .drop { margin: 0; }
 .shell .logo-row .btn[hidden] { display: none; }
 @media (max-width: 640px) { .shell .logo-row { grid-template-columns: 64px minmax(0, 1fr); } .shell .logo-row .btn { grid-column: 1 / -1; justify-self: start; } }
+
+/* বিভাগ */
+.shell .cat-list { list-style: none; margin: 0; padding: 0; }
+.shell .cat-list > li { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+.shell .cat-list > li:last-child { border-bottom: 0; }
+.shell .cat-none { display: block !important; }
+.shell .cat-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); cursor: pointer; }
+.shell .cat-ico:hover:not(:disabled) { border-color: var(--accent); }
+.shell .cat-f { display: grid; gap: 4px; min-width: 0; }
+.shell .cat-f .input { height: 36px; border-color: transparent; background: transparent; }
+.shell .cat-f .input:hover, .shell .cat-f .input:focus { border-color: var(--line-2); }
+.shell .cat-sub { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-left: 12px; }
+.shell .cat-sub .muted-sm:last-child { margin-left: 8px; }
+.shell .cat-f .cat-slug { height: 28px; width: 180px; padding: 0 6px; font: 400 13px/1 ui-monospace, monospace; color: var(--muted); }
+.shell .cat-act { display: flex; gap: 2px; }
+.shell .cat-icons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 4px 52px; }
+.shell .cat-icons button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); cursor: pointer; }
+.shell .cat-icons button.on, .shell .cat-icons button:hover { border-color: var(--accent); color: var(--accent-ink); }
+.shell .cat-orph { margin-bottom: 20px; }
+.shell .cat-orph ul { list-style: none; margin: 0; display: grid; gap: 10px; }
+.shell .cat-orph li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.shell .cat-orph-act { display: flex; gap: 8px; align-items: center; }
+.shell .cat-orph-act .select { height: 32px; width: auto; font-size: 13px; }
+@media (max-width: 760px) {
+  .shell .cat-list > li { grid-template-columns: 40px 1fr; padding-left: 12px; }
+  .shell .cat-act { grid-column: 2; }
+  .shell .cat-icons { padding-left: 0; }
+}
