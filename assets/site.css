@@ -122,6 +122,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 
 /* নিচের সারি */
 .site .lower { display: block; }
+.site #videoSec[hidden] { display: none; }
 .site .most-list { counter-reset: r; }
 .site .most-list li + li { border-top: 1px solid var(--line); }
 .site .most-list a { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding: 14px 0; }

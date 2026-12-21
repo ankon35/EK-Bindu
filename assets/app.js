@@ -221,6 +221,7 @@ function renderHome() {
   $('#latestList').innerHTML = View.latest(pub, false, top && top.id);
   $('#heroMore').innerHTML = View.heroMore(pub, top && top.id);
   $('#videoGrid').innerHTML = View.videos(S.videos);
+  $('#videoSec').hidden = !S.videos.length; // ভিডিও না থাকলে পুরো অংশ লুকানো, যোগ হলেই দেখায়
 }
 // ছবি ছাড়া ব্রেকিং কার্ডে বড় জায়গায় ফটোকার্ডটাই দেখাই
 function drawHero(top) {

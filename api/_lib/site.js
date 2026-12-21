@@ -176,6 +176,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     h = fill(h, 'latestList', View.latest(pub, true, top && top.id));
     h = fill(h, 'heroMore', View.heroMore(pub, top && top.id, true));
     h = fill(h, 'videoGrid', View.videos(st.videos));
+    h = hidden(h, 'videoSec', !st.videos.length); // ভিডিও না থাকলে পুরো অংশ লুকানো
     h = fill(h, 'adTop', View.ad('top', s));
     h = fill(h, 'adMid', View.ad('mid', s));
     // উপরের বিভাগ সারি, শীর্ষ ফটোকার্ড ৪টি, তারপর প্রতিটা বিভাগ আলাদা অংশে
