@@ -363,6 +363,8 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 
 /* বিভাগ বার এখন নাভবারের নিচে, সদ্যপ্রাপ্ত স্ট্রিপের উপরে: লেখার সারি, মাঝে পাতলা দাগ, নিচে একটা রেখা */
 .site .cat-strip[hidden] { display: none; }
+.site .cat-strip { position: sticky; top: 0; z-index: 21; background: var(--bg); } /* নামার সময়ও বিভাগগুলো উপরে থাকে */
+.site .cat-strip:not([hidden]) + .ticker { top: 55px; }
 .site .cat-strip > .wrap { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line-2); }
 .site .cat-strip .cat-wrap { flex: 1; min-width: 0; margin: 0; }
 .site .cat-strip .cat-wrap::before, .site .cat-strip .cat-wrap::after { bottom: 0; }
@@ -387,7 +389,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
   .site .cat-strip .cat-pill.on::after { left: 16px; right: 16px; }
   .site .cat-strip .cat-arrow { width: 28px; height: 28px; }
 }
-.site #cards, .site .cat-sec { scroll-margin-top: -50px; } /* শিরোনাম টিকারের ঠিক নিচে আসে */
+.site #cards, .site .cat-sec { scroll-margin-top: 0; } /* শিরোনাম বিভাগের সারি আর টিকারের ঠিক নিচে আসে */
 @media (max-width: 760px) { .site #cards, .site .cat-sec { scroll-margin-top: -26px; } }
 /* প্রচ্ছদে প্রতিটা বিভাগের অংশ */
 .site .sec-ic { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #ff7a45, var(--accent)); color: #fff; align-self: center; }
@@ -459,5 +461,6 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
   .site .m-menu { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line-2); border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
   .site .m-menu:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
   .site .cat-strip { display: none; }
+  .site .cat-strip:not([hidden]) + .ticker { top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .site .drawer[open], .site .drawer[open]::backdrop { animation: none; } }
