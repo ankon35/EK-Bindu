@@ -148,6 +148,9 @@ const View = (() => {
     if (!cats.length) return '';
     return cats.map((c) => `<a class="cat-pill" href="${path.section(c.slug)}" data-cat="${esc(c.slug)}"><span class="cat-ic">${icon(c.icon || 'layers', 16)}</span><span>${esc(c.name)}</span></a>`).join('');
   }
+  // ফোনের সাইডবারের তালিকা: প্রচ্ছদ আর প্রতিটা বিভাগ
+  const drawerList = (cats) => `<a class="dr-item" href="/" data-home><span class="dr-ic">${icon('house', 18)}</span><span>প্রচ্ছদ</span></a>`
+    + cats.map((c) => `<a class="dr-item" href="${path.section(c.slug)}" data-cat="${esc(c.slug)}"><span class="dr-ic">${icon(c.icon || 'layers', 18)}</span><span>${esc(c.name)}</span>${icon('chevron-right', 16)}</a>`).join('');
   // প্রচ্ছদের বিভাগ কার্ড (প্রথম বিজ্ঞাপনের পরে): নিজে থেকে চলা দুটো বাদে সব বিভাগ
   const fbOk = (u) => /^https:\/\/([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me)(\/[^\s"'<>]*)?$/i.test(u || '');
   const FB_MARK = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M14 8.5V6.8c0-.8.5-1 1-1h2V2.2h-2.8C11.1 2.2 10 4.5 10 6.6v1.9H7.5V12H10v9.8h4V12h2.8l.4-3.5H14z"/></svg>`;
@@ -345,6 +348,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeSections, catSecs, secId, catBar, moreBtn, TOP_N, HOME_N, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
+  return { drawerList, catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeSections, catSecs, secId, catBar, moreBtn, TOP_N, HOME_N, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();

@@ -33,6 +33,7 @@
           <input type="search" name="q" id="searchQ" placeholder="সংবাদ খুঁজুন" aria-label="সংবাদ খুঁজুন" maxlength="100" autocomplete="off" enterkeyhint="search">
           <button type="submit" aria-label="খুঁজুন"><span data-i="search"></span></button>
         </form>
+        <button type="button" class="m-menu" id="menuBtn" aria-label="বিভাগের তালিকা" aria-controls="drawer" aria-expanded="false"><span data-i="menu"></span></button>
         <div class="m-row">
           <div class="m-social" id="headSocial"></div>
           <span id="today"></span>
@@ -40,6 +41,14 @@
       </div>
     </div>
   </header>
+
+  <!-- ফোনে বিভাগের তালিকা: ডান পাশ থেকে আসা সাইডবার -->
+  <dialog class="drawer" id="drawer" aria-labelledby="drawerH">
+    <div class="drawer-in">
+      <div class="drawer-h"><span id="drawerH">বিভাগ</span><button type="button" class="drawer-x" data-close aria-label="বন্ধ করুন"><span data-i="x"></span></button></div>
+      <nav class="drawer-list" id="drawerList" aria-label="বিভাগ"></nav>
+    </div>
+  </dialog>
 
   <div class="cat-strip" id="catStrip">
     <div class="wrap">

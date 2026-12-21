@@ -266,8 +266,33 @@ function jumpTo(slug, how = smooth()) {
   t.scrollIntoView({ behavior: how, block: 'start' });
   return true;
 }
+// ফোনের সাইডবার: খোলার সময় তালিকা নতুন করে বানাই; এখনকার বিভাগ চিহ্নিত থাকে
+const drawer = $('#drawer');
+function openDrawer() {
+  const [page, arg] = sitePage();
+  const cur = page === 'section' ? arg : page === 'home' ? ($('#catBar .cat-pill.on') || {}).dataset?.cat || '' : '';
+  $('#drawerList').innerHTML = View.drawerList(View.liveCats(S, published()));
+  $('#drawerList').querySelectorAll('a').forEach((a) => {
+    const on = a.dataset.cat ? a.dataset.cat === cur : page === 'home' && !cur;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page');
+  });
+  drawer.showModal();
+  $('#menuBtn').setAttribute('aria-expanded', 'true');
+}
+function closeDrawer() { if (drawer.open) drawer.close(); }
+drawer.addEventListener('close', () => $('#menuBtn').setAttribute('aria-expanded', 'false'));
+$('#menuBtn').onclick = openDrawer;
+drawer.addEventListener('click', (e) => {
+  if (e.target === drawer || e.target.closest('[data-close]')) return closeDrawer(); // পাশের ফাঁকা জায়গা চাপলেও বন্ধ
+  const a = e.target.closest('a');
+  if (!a) return;
+  closeDrawer();
+  if (a.dataset.home && !$('#pageHome').hidden) { e.preventDefault(); scrollTo({ top: 0, behavior: smooth() }); }
+});
+addEventListener('resize', () => { if (innerWidth > 760) closeDrawer(); });
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('#catBar a[data-cat], #ctGrid .ct a.ct-go');
+  const a = e.target.closest('#catBar a[data-cat], #drawerList a[data-cat], #ctGrid .ct a.ct-go');
   if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const slug = a.dataset.cat || a.closest('.ct').dataset.cat;
   if (!jumpTo(slug)) return;
