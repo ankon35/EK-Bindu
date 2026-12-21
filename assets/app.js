@@ -214,7 +214,8 @@ function renderCards() {
   const hc = View.homeCards(S, published(), catParam());
   const key = hc.active ? hc.active.slug : '';
   if (shown.slug !== key) shown = { slug: key, n: View.PAGE };
-  $('#catBar').innerHTML = loading() ? '' : View.catBar(hc.cats, hc.active);
+  const barHTML = loading() ? '' : View.catBar(hc.cats, hc.active);
+  if ($('#catBar').innerHTML !== barHTML) { $('#catBar').innerHTML = barHTML; centerCat(false); }
   $('#cardTitle').textContent = hc.active ? hc.active.name : 'ফটোকার্ড';
   $('#cardCount').textContent = loading() || hc.auto ? '' : bn(hc.list.length) + 'টি';
   fillGrid($('#cardGrid'), hc.list.slice(0, shown.n), 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
@@ -243,11 +244,33 @@ $('#catBar').addEventListener('click', (e) => {
   const url = new URL(a.href, location.href);
   history.replaceState(null, '', url.pathname + url.search);
   renderCards();
-  // বেছে নেওয়া বোতামটা চোখের সামনে থাকে (ফোনে পাশে সরানো তালিকা)
-  const on = $('#catBar .cat-pill.on');
-  if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  centerCat(true);
   setMeta(View.meta(S, 'home'));
 });
+// বেছে নেওয়া বোতাম মাঝখানে আসে, তাই দুই পাশের বিভাগও দেখা যায়
+function centerCat(smooth) {
+  const bar = $('#catBar'), on = $('#catBar .cat-pill.on');
+  if (on) {
+    const b = bar.getBoundingClientRect(), o = on.getBoundingClientRect();
+    bar.scrollTo({ left: bar.scrollLeft + (o.left - b.left) - (b.width - o.width) / 2, behavior: smooth ? 'smooth' : 'auto' });
+  }
+  catArrows();
+}
+// পাশে আরও বিভাগ থাকলে তীর দেখায়; চাপলে প্রায় এক পর্দা সরে
+function catArrows() {
+  const bar = $('#catBar'), max = bar.scrollWidth - bar.clientWidth;
+  $('#catPrev').hidden = !(bar.scrollLeft > 4);
+  $('#catNext').hidden = !(bar.scrollLeft < max - 4);
+  $('#catWrap').classList.toggle('more-l', !$('#catPrev').hidden);
+  $('#catWrap').classList.toggle('more-r', !$('#catNext').hidden);
+}
+let arrowRaf = 0;
+$('#catBar').addEventListener('scroll', () => { cancelAnimationFrame(arrowRaf); arrowRaf = requestAnimationFrame(catArrows); }, { passive: true });
+addEventListener('resize', () => catArrows());
+document.fonts?.ready.then(() => centerCat(false));
+const catStep = (dir) => { const bar = $('#catBar'); bar.scrollBy({ left: dir * bar.clientWidth * 0.7, behavior: 'smooth' }); };
+$('#catPrev').onclick = () => catStep(-1);
+$('#catNext').onclick = () => catStep(1);
 
 /* বিভাগ পাতা */
 function renderSection(slug) {
@@ -372,6 +395,7 @@ function siteRender() {
     });
     if (page === 'home') {
       drawHero(View.heroCard(published()));
+      centerCat(false);
       $('#adTop').dataset.k = View.ad('top', S.settings);
       $('#adMid').dataset.k = View.ad('mid', S.settings);
     }
