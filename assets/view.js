@@ -104,27 +104,35 @@ const View = (() => {
       </a>`;
   }
 
-  // প্রচ্ছদের বিভাগ বোতাম: আগে "সব", তারপর যে বিভাগে অন্তত একটা প্রকাশিত কার্ড আছে
-  const liveCats = (st, pub) => catList(st).filter((c) => pub.some((x) => x.category === c.name));
-  // ?cat=slug থাকলে সেই বিভাগের কার্ড, না থাকলে বা অচেনা হলে সব
+  // দুটো বিভাগ নিজে থেকে ভরে, সব প্রকাশিত কার্ড থেকে: সবচেয়ে বেশি পড়া ৮টি আর সবচেয়ে নতুন ৮টি
+  const AUTO = {
+    'top-photocards': (pub) => [...pub].sort((a, b) => (b.views || 0) - (a.views || 0) || byDate(a, b)).slice(0, 8),
+    'latest-updates': (pub) => pub.slice(0, 8),
+  };
+  const AUTO_NOTE = { 'top-photocards': 'সবচেয়ে বেশি পড়া ৮টি, নিজে থেকে', 'latest-updates': 'সবচেয়ে নতুন ৮টি, নিজে থেকে' };
+  const isAuto = (c) => !!(c && AUTO[c.slug]);
+  const catCards = (c, pub) => (AUTO[c.slug] ? AUTO[c.slug](pub) : pub.filter((x) => x.category === c.name));
+  // প্রচ্ছদে প্রথমে ৮টি, "আরও দেখুন" চাপলে ৪টি করে
+  const PAGE = 8, STEP = 4;
+  // প্রচ্ছদের বিভাগ বোতাম: শুধু যে বিভাগে অন্তত একটা প্রকাশিত কার্ড আছে
+  const liveCats = (st, pub) => catList(st).filter((c) => catCards(c, pub).length);
+  // ?cat=slug থাকলে সেই বিভাগ, না থাকলে বা অচেনা হলে প্রথম বিভাগ
   function homeCards(st, pub, slug) {
     const cats = liveCats(st, pub);
-    const active = (slug && cats.find((c) => c.slug === slug)) || null;
-    const list = active ? pub.filter((c) => c.category === active.name) : pub;
-    return { cats, active, list };
+    const active = (slug && cats.find((c) => c.slug === slug)) || cats[0] || null;
+    const list = active ? catCards(active, pub) : pub;
+    return { cats, active, list, auto: isAuto(active) };
   }
-  const catHref = (c) => (c ? '/?cat=' + encodeURIComponent(c.slug) : '/');
   function catBar(cats, active) {
     if (!cats.length) return '';
-    const pill = (c, label, ic) => {
-      const on = (c && active && c.slug === active.slug) || (!c && !active);
-      return `<a class="cat-pill${on ? ' on' : ''}" href="${catHref(c)}" data-cat="${c ? esc(c.slug) : ''}"${on ? ' aria-current="true"' : ''}><span class="cat-ic">${icon(ic, 14)}</span><span>${esc(label)}</span></a>`;
-    };
-    return pill(null, 'সব', 'layers') + cats.map((c) => pill(c, c.name, c.icon || 'layers')).join('');
+    return cats.map((c, i) => {
+      const on = active && c.slug === active.slug;
+      return `<a class="cat-pill${on ? ' on' : ''}" href="${i ? '/?cat=' + encodeURIComponent(c.slug) : '/'}" data-cat="${esc(c.slug)}"${on ? ' aria-current="true"' : ''}><span class="cat-ic">${icon(c.icon || 'layers', 14)}</span><span>${esc(c.name)}</span></a>`;
+    }).join('');
   }
-  // কার্ড গ্রিডের নিচে: বিভাগের আরও কার্ড থাকলে বিভাগের পাতার লিংক
-  const moreLink = (active, n, shown = 12) => (active && n > shown
-    ? `<a class="btn cat-more" href="${path.section(active.slug)}">${esc(active.name)} বিভাগের সব ${bn(n)}টি দেখুন${icon('arrow-right', 16)}</a>` : '');
+  // আরও কার্ড থাকলে বোতাম। জাভাস্ক্রিপ্ট ছাড়া (আর সার্চ ইঞ্জিনের কাছে) এটা বিভাগের পাতার লিংক
+  const moreBtn = (active, total, shown) => (active && !isAuto(active) && total > shown
+    ? `<a class="btn cat-more" href="${path.section(active.slug)}" data-more>আরও দেখুন <span class="muted-sm num">(${bn(total - shown)}টি বাকি)</span>${icon('chevron-right', 16)}</a>` : '');
 
   // বিজ্ঞাপনের জায়গা। অ্যাডসেন্স আইডি না থাকলে শুধু খালি জায়গা দেখায়
   const AD_SLOTS = { top: 'প্রথম পাতা, ব্রেকিং নিউজের নিচে', mid: 'প্রথম পাতা, ফটোকার্ডের নিচে', article: 'সংবাদ পাতা, লেখার নিচে', side: 'সংবাদ পাতা, ডান পাশে' };
@@ -293,9 +301,9 @@ const View = (() => {
         count: search(published(st.cards), q).length, description: clip(`${brand} এ সংবাদ খুঁজুন।`) };
     }
     if (page === 'section') {
-      const cat = (catBySlug(st, arg) || {}).name;
+      const cb = catBySlug(st, arg), cat = cb && cb.name;
       if (!cat) return { title: `পাতাটি পাওয়া যায়নি | ${brand}`, path: null, status: 404 };
-      const n = published(st.cards).filter((c) => c.category === cat).length;
+      const n = catCards(cb, published(st.cards)).length;
       return { title: `${cat} সংবাদ | ${brand}`, path: path.section(arg), noindex: n === 0, count: n,
         description: clip(`${cat} বিভাগের সর্বশেষ সংবাদ ও ফটোকার্ড, ${brand}। এই বিভাগে এখন ${bn(n)}টি সংবাদ আছে।`) };
     }
@@ -304,6 +312,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { catList, catBySlug, slugOf, liveCats, homeCards, catHref, catBar, moreLink, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
+  return { catList, catBySlug, slugOf, liveCats, homeCards, catBar, moreBtn, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();

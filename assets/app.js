@@ -208,13 +208,34 @@ function drawHero(top) {
 }
 // প্রচ্ছদের বিভাগ বোতাম: ঠিকানায় ?cat=slug, তাই লিংক শেয়ার করলে একই বিভাগ খোলে
 const catParam = () => new URLSearchParams(location.search).get('cat') || '';
+// কতগুলো দেখানো হচ্ছে, বিভাগ বদলালে আবার ৮ থেকে শুরু
+let shown = { slug: null, n: View.PAGE };
 function renderCards() {
-  const { cats, active, list } = View.homeCards(S, published(), catParam());
-  $('#catBar').innerHTML = loading() ? '' : View.catBar(cats, active);
-  $('#cardCount').textContent = S.mode === 'loading' ? '' : bn(list.length) + 'টি';
-  fillGrid($('#cardGrid'), list.slice(0, 12), active ? 'এই বিভাগে এখনো কোনো ফটোকার্ড নেই' : 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
-  $('#cardMore').innerHTML = loading() ? '' : View.moreLink(active, list.length);
+  const hc = View.homeCards(S, published(), catParam());
+  const key = hc.active ? hc.active.slug : '';
+  if (shown.slug !== key) shown = { slug: key, n: View.PAGE };
+  $('#catBar').innerHTML = loading() ? '' : View.catBar(hc.cats, hc.active);
+  $('#cardTitle').textContent = hc.active ? hc.active.name : 'ফটোকার্ড';
+  $('#cardCount').textContent = loading() || hc.auto ? '' : bn(hc.list.length) + 'টি';
+  fillGrid($('#cardGrid'), hc.list.slice(0, shown.n), 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
+  $('#cardMore').innerHTML = loading() ? '' : View.moreBtn(hc.active, hc.list.length, shown.n);
 }
+// "আরও দেখুন": আগের কার্ডগুলো যেমন আছে থাকে, শুধু নতুন ৪টি যোগ হয়; ছবি আঁকা হয় চোখের সামনে এলে
+$('#cardMore').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-more]');
+  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const hc = View.homeCards(S, published(), catParam());
+  const from = shown.n;
+  shown.n = Math.min(hc.list.length, from + View.STEP);
+  const add = hc.list.slice(from, shown.n);
+  const grid = $('#cardGrid');
+  grid.insertAdjacentHTML('beforeend', add.map(cardHTML).join(''));
+  add.forEach((c) => { const el = grid.querySelector(`.pc[data-id="${CSS.escape(c.id)}"]`); if (el) drawCard(el.querySelector('canvas'), c); });
+  $('#cardMore').innerHTML = View.moreBtn(hc.active, hc.list.length, shown.n);
+  const next = $('#cardMore [data-more]');
+  if (next) next.focus({ preventScroll: true });
+});
 $('#catBar').addEventListener('click', (e) => {
   const a = e.target.closest('a[data-cat]');
   if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -230,8 +251,8 @@ $('#catBar').addEventListener('click', (e) => {
 
 /* বিভাগ পাতা */
 function renderSection(slug) {
-  const cat = (View.catBySlug(S, slug) || {}).name;
-  const list = published().filter((c) => c.category === cat);
+  const cb = View.catBySlug(S, slug), cat = cb && cb.name;
+  const list = cb ? View.catCards(cb, published()) : [];
   $('#secCrumb').textContent = cat || 'বিভাগ';
   $('#secTitle').textContent = cat || 'বিভাগ পাওয়া যায়নি';
   $('#secCount').textContent = S.mode === 'loading' ? '' : bn(list.length) + 'টি সংবাদ';
@@ -536,7 +557,7 @@ function vCards() {
 function vEditor(id) {
   const existing = id && S.cards.find((c) => c.id === id);
   const card = existing ? { ...existing } : {
-    id: Live.uid(), status: 'draft', category: (S.categories[0] || {}).name || 'সর্বশেষ আপডেট', frame: 'crimson', breaking: false, trending: false,
+    id: Live.uid(), status: 'draft', category: pickCats()[0] || 'শীর্ষ জাতীয় খবর', frame: 'crimson', breaking: false, trending: false,
     headline: '', tagline: '', body: '', image: '', date: todayISO(), shares: 0,
   };
   editorOpen = true;
@@ -673,9 +694,11 @@ function vTicker() {
 /* বিভাগ: সাইটের প্রচ্ছদে বোতাম হয়ে দেখায় (যেগুলোতে প্রকাশিত কার্ড আছে) */
 const NEW_CAT = '__new__';
 const catNames = () => S.categories.map((c) => c.name);
+// নিজে থেকে ভরা বিভাগে (শীর্ষ ফটোকার্ড, সর্বশেষ আপডেট) কার্ড হাতে রাখা যায় না
+const pickCats = () => S.categories.filter((c) => !View.isAuto(c)).map((c) => c.name);
 function catOptions(current) {
-  const names = [...new Set([...catNames(), ...(current ? [current] : [])])];
-  return names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)}${catNames().includes(n) ? '' : ' (তালিকায় নেই)'}</option>`).join('')
+  const names = [...new Set([...pickCats(), ...(current ? [current] : [])])];
+  return names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)}${pickCats().includes(n) ? '' : ' (তালিকায় নেই)'}</option>`).join('')
     + (S.canWrite ? `<option value="${NEW_CAT}">+ নতুন বিভাগ যোগ করুন…</option>` : '');
 }
 // লিংকের জন্য ইংরেজি অংশ: বাংলা নাম থেকে বানানো যায় না, তাই ক্রমিক নম্বর (অ্যাডমিন বদলাতে পারেন)
@@ -713,9 +736,9 @@ function vCats() {
   // তালিকার বাইরে থাকা পুরোনো বিভাগের কার্ড
   const orphans = [...new Set(S.cards.map((c) => c.category).filter((n) => n && !catNames().includes(n)))].map((n) => [n, count(n)]);
   view.innerHTML = notices() + `<div class="narrow">
-    ${orphans.length ? `<section class="panel cat-orph"><div class="panel-h"><h2>তালিকার বাইরের বিভাগ</h2><span class="muted-sm">এগুলোর কার্ড প্রচ্ছদে শুধু “সব” এ দেখায়</span></div>
+    ${orphans.length ? `<section class="panel cat-orph"><div class="panel-h"><h2>তালিকার বাইরের বিভাগ</h2><span class="muted-sm">এগুলোর কার্ড প্রচ্ছদে শুধু শীর্ষ ফটোকার্ড আর সর্বশেষ আপডেটে আসতে পারে</span></div>
       <ul class="panel-b">${orphans.map(([n, k]) => `<li><span>${esc(n)} <span class="muted-sm num">${bn(k)}টি কার্ড</span></span>
-        ${w ? `<span class="cat-orph-act"><select class="select" data-move="${esc(n)}" aria-label="${esc(n)} এর কার্ড সরান"><option value="">অন্য বিভাগে সরান…</option>${cats.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select>
+        ${w ? `<span class="cat-orph-act"><select class="select" data-move="${esc(n)}" aria-label="${esc(n)} এর কার্ড সরান"><option value="">অন্য বিভাগে সরান…</option>${cats.filter((c) => !View.isAuto(c)).map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select>
         <button class="btn btn-sm" data-adopt="${esc(n)}">${icon('plus', 16)}বিভাগ হিসেবে যোগ</button></span>` : ''}</li>`).join('')}</ul></section>` : ''}
     <section class="panel">
     <div class="panel-h"><h2>বিভাগের তালিকা</h2><span class="muted-sm">উপরেরটি আগে দেখাবে · কার্ড না থাকলে সাইটে লুকানো থাকে</span></div>
@@ -724,7 +747,9 @@ function vCats() {
         <button type="button" class="cat-ico" data-icon="${i}" aria-label="আইকন বদলান" title="আইকন বদলান" ${w ? '' : 'disabled'}>${icon(c.icon || 'layers', 18)}</button>
         <span class="cat-f">
           <input class="input" name="name" value="${esc(c.name)}" aria-label="বিভাগের নাম" ${w ? '' : 'readonly'}>
-          <span class="cat-sub"><span class="muted-sm">/section/</span><input class="input cat-slug" name="slug" value="${esc(c.slug)}" aria-label="লিংক (ইংরেজি)" ${w ? '' : 'readonly'} spellcheck="false"><span class="muted-sm num">${bn(pubCount(c.name))}টি প্রকাশিত${count(c.name) > pubCount(c.name) ? `, ${bn(count(c.name) - pubCount(c.name))}টি খসড়া` : ''}</span></span>
+          <span class="cat-sub"><span class="muted-sm">/section/</span><input class="input cat-slug" name="slug" value="${esc(c.slug)}" aria-label="লিংক (ইংরেজি)" ${w && !View.isAuto(c) ? '' : 'readonly'} spellcheck="false">${View.isAuto(c)
+          ? `<span class="cat-auto">${icon('zap', 12)}${esc(View.AUTO_NOTE[c.slug])}</span>`
+          : `<span class="muted-sm num">${bn(pubCount(c.name))}টি প্রকাশিত${count(c.name) > pubCount(c.name) ? `, ${bn(count(c.name) - pubCount(c.name))}টি খসড়া` : ''}</span>`}</span>
         </span>
         ${w ? `<span class="cat-act">
           <button class="btn btn-ghost btn-sm icon-btn" data-up="${i}" aria-label="উপরে" ${i ? '' : 'disabled'}>${icon('arrow-up', 16)}</button>
@@ -766,7 +791,7 @@ function vCats() {
     if (b.dataset.down) return swap(+b.dataset.down, +b.dataset.down + 1);
     if (b.dataset.del) {
       const i = +b.dataset.del, k = count(next[i].name);
-      if (k && !confirm(`“${next[i].name}” বিভাগে ${bn(k)}টি ফটোকার্ড আছে। মুছলে কার্ডগুলো থাকবে, কিন্তু প্রচ্ছদে শুধু “সব” এ দেখাবে। মুছবেন?`)) return;
+      if (k && !confirm(`“${next[i].name}” বিভাগে ${bn(k)}টি ফটোকার্ড আছে। মুছলে কার্ডগুলো থাকবে, কিন্তু এই বিভাগের বোতাম আর থাকবে না। মুছবেন?`)) return;
       next.splice(i, 1); iconOpen = -1;
       return save(next, 'বিভাগ মুছে ফেলা হয়েছে');
     }

@@ -180,9 +180,10 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     // বিভাগ বোতাম; ?cat=slug দিয়ে শেয়ার করা লিংকে সেই বিভাগের কার্ডই প্রথমে আসে
     const hc = View.homeCards(st, pub, cat);
     h = fill(h, 'catBar', View.catBar(hc.cats, hc.active));
-    h = fill(h, 'cardCount', bn(hc.list.length) + 'টি');
-    h = fill(h, 'cardGrid', hc.list.slice(0, 12).map((c) => View.card(c, true)).join('') || View.empty(hc.active ? 'এই বিভাগে এখনো কোনো ফটোকার্ড নেই' : 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
-    h = fill(h, 'cardMore', View.moreLink(hc.active, hc.list.length));
+    h = fill(h, 'cardTitle', esc(hc.active ? hc.active.name : 'ফটোকার্ড'));
+    h = fill(h, 'cardCount', hc.auto ? '' : bn(hc.list.length) + 'টি');
+    h = fill(h, 'cardGrid', hc.list.slice(0, View.PAGE).map((c) => View.card(c, true)).join('') || View.empty('এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
+    h = fill(h, 'cardMore', View.moreBtn(hc.active, hc.list.length, View.PAGE));
     const heroImg = top ? safeImg(top.image) : st.lead && safeImg(st.lead.image);
     if (heroImg) preloadImg = preloadFor(heroImg, '(max-width: 820px) 100vw, 760px');
     jsonld = [
@@ -198,8 +199,8 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     h = fill(h, 'secGrid', m.q ? list.map((c) => View.card(c, true)).join('') || View.empty('এই শব্দে কোনো সংবাদ পাওয়া যায়নি') : View.empty('উপরের বক্সে কিছু লিখে খুঁজুন'));
     jsonld = [];
   } else if (page === 'section') {
-    const cat = View.catBySlug(st, arg).name;
-    const list = pub.filter((c) => c.category === cat);
+    const cb = View.catBySlug(st, arg), cat = cb.name;
+    const list = View.catCards(cb, pub);
     h = fill(h, 'secCrumb', esc(cat));
     h = fill(h, 'secTitle', esc(cat));
     h = fill(h, 'secCount', bn(list.length) + 'টি সংবাদ');
@@ -262,8 +263,8 @@ export function sitemapXml(raw, base) {
   const newest = pub.reduce((a, c) => (day(c.updated_at) > a ? day(c.updated_at) : a), day(raw.lead?.updated_at) || '');
   const urls = [{ loc: '/', lastmod: newest }];
   if (st.lead) urls.push({ loc: '/news/lead', lastmod: day(raw.lead.updated_at) });
-  for (const { slug, name } of View.catList(st)) {
-    const list = pub.filter((c) => c.category === name);
+  for (const cb of View.catList(st)) {
+    const slug = cb.slug, list = View.catCards(cb, pub);
     if (list.length) urls.push({ loc: View.path.section(slug), lastmod: list.reduce((a, c) => (day(c.updated_at) > a ? day(c.updated_at) : a), '') });
   }
   for (const c of pub) urls.push({ loc: View.path.news(c.id), lastmod: day(c.updated_at) || c.date });
