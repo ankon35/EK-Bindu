@@ -208,14 +208,21 @@ function drawHero(top) {
 }
 // প্রচ্ছদের বিভাগ বোতাম: ঠিকানায় ?cat=slug, তাই লিংক শেয়ার করলে একই বিভাগ খোলে
 const catParam = () => new URLSearchParams(location.search).get('cat') || '';
+const catKey = (cats) => cats.map((c) => c.slug + ':' + c.name + ':' + c.icon).join('|');
 // কতগুলো দেখানো হচ্ছে, বিভাগ বদলালে আবার ৮ থেকে শুরু
 let shown = { slug: null, n: View.PAGE };
 function renderCards() {
   const hc = View.homeCards(S, published(), catParam());
   const key = hc.active ? hc.active.slug : '';
   if (shown.slug !== key) shown = { slug: key, n: View.PAGE };
-  const barHTML = loading() ? '' : View.catBar(hc.cats, hc.active);
-  if ($('#catBar').innerHTML !== barHTML) { $('#catBar').innerHTML = barHTML; centerCat(false); }
+  // বিভাগের তালিকা একই থাকলে বার নতুন করে আঁকি না, শুধু বেছে নেওয়া বোতাম বদলাই (না হলে সরে যাওয়া ঝাঁকি খায়)
+  const bar = $('#catBar'), keyNow = loading() ? '' : catKey(hc.cats);
+  if (bar.dataset.k !== keyNow) { bar.dataset.k = keyNow; bar.innerHTML = loading() ? '' : View.catBar(hc.cats, hc.active); centerCat(false); }
+  else bar.querySelectorAll('.cat-pill').forEach((a) => {
+    const on = !!hc.active && a.dataset.cat === hc.active.slug;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  });
   $('#cardTitle').textContent = hc.active ? hc.active.name : 'ফটোকার্ড';
   $('#cardCount').textContent = loading() || hc.auto ? '' : bn(hc.list.length) + 'টি';
   fillGrid($('#cardGrid'), hc.list.slice(0, shown.n), 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
@@ -248,27 +255,44 @@ $('#catBar').addEventListener('click', (e) => {
   setMeta(View.meta(S, 'home'));
 });
 // বেছে নেওয়া বোতাম মাঝখানে আসে, তাই দুই পাশের বিভাগও দেখা যায়
+// নিজের মসৃণ স্ক্রল: সব ফোনে একই রকম, ধীরে থামে
+let glide = 0;
+function glideTo(bar, left, ms = 420) {
+  cancelAnimationFrame(glide);
+  const from = bar.scrollLeft, to = Math.max(0, Math.min(left, bar.scrollWidth - bar.clientWidth)), t0 = performance.now();
+  if (Math.abs(to - from) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) { bar.scrollLeft = to; return; }
+  const ease = (t) => 1 - Math.pow(1 - t, 3);
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / ms);
+    bar.scrollLeft = from + (to - from) * ease(t);
+    if (t < 1) glide = requestAnimationFrame(step);
+  };
+  glide = requestAnimationFrame(step);
+}
 function centerCat(smooth) {
   const bar = $('#catBar'), on = $('#catBar .cat-pill.on');
   if (on) {
     const b = bar.getBoundingClientRect(), o = on.getBoundingClientRect();
-    bar.scrollTo({ left: bar.scrollLeft + (o.left - b.left) - (b.width - o.width) / 2, behavior: smooth ? 'smooth' : 'auto' });
+    const left = bar.scrollLeft + (o.left - b.left) - (b.width - o.width) / 2;
+    if (smooth) glideTo(bar, left); else bar.scrollLeft = left;
   }
   catArrows();
 }
-// পাশে আরও বিভাগ থাকলে তীর দেখায়; চাপলে প্রায় এক পর্দা সরে
+// পাশে আরও বিভাগ থাকলে উপরে ডানে তীর; শেষ মাথায় সেই দিকের তীর নিষ্ক্রিয়
 function catArrows() {
   const bar = $('#catBar'), max = bar.scrollWidth - bar.clientWidth;
-  $('#catPrev').hidden = !(bar.scrollLeft > 4);
-  $('#catNext').hidden = !(bar.scrollLeft < max - 4);
-  $('#catWrap').classList.toggle('more-l', !$('#catPrev').hidden);
-  $('#catWrap').classList.toggle('more-r', !$('#catNext').hidden);
+  const l = bar.scrollLeft > 4, r = bar.scrollLeft < max - 4;
+  $('#catNav').hidden = max <= 4;
+  $('#catPrev').disabled = !l;
+  $('#catNext').disabled = !r;
+  $('#catWrap').classList.toggle('more-l', l);
+  $('#catWrap').classList.toggle('more-r', r);
 }
 let arrowRaf = 0;
 $('#catBar').addEventListener('scroll', () => { cancelAnimationFrame(arrowRaf); arrowRaf = requestAnimationFrame(catArrows); }, { passive: true });
 addEventListener('resize', () => catArrows());
 document.fonts?.ready.then(() => centerCat(false));
-const catStep = (dir) => { const bar = $('#catBar'); bar.scrollBy({ left: dir * bar.clientWidth * 0.7, behavior: 'smooth' }); };
+const catStep = (dir) => { const bar = $('#catBar'); glideTo(bar, bar.scrollLeft + dir * bar.clientWidth * 0.7, 480); };
 $('#catPrev').onclick = () => catStep(-1);
 $('#catNext').onclick = () => catStep(1);
 
@@ -395,6 +419,7 @@ function siteRender() {
     });
     if (page === 'home') {
       drawHero(View.heroCard(published()));
+      $('#catBar').dataset.k = catKey(View.homeCards(S, published(), catParam()).cats); // সার্ভারের আঁকা বার, আবার আঁকার দরকার নেই
       centerCat(false);
       $('#adTop').dataset.k = View.ad('top', S.settings);
       $('#adMid').dataset.k = View.ad('mid', S.settings);

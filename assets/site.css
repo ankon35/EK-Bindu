@@ -341,22 +341,19 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 }
 .site .pc-foot:has(.shares:empty) { display: none; }
 
-/* বিভাগ বারের দুই পাশে তীর: আরও বিভাগ আছে বোঝাতে */
+/* বিভাগ বারের দুই কিনারায় আবছা ছায়া, আর উপরে ডানে তীর: আরও বিভাগ আছে বোঝাতে */
 .site .cat-wrap { position: relative; }
-.site .cat-wrap::before, .site .cat-wrap::after { content: ''; position: absolute; top: 0; bottom: 8px; width: 56px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .2s var(--ease); }
-.site .cat-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg) 30%, rgba(11, 13, 20, 0)); }
-.site .cat-wrap::after { right: 0; background: linear-gradient(270deg, var(--bg) 30%, rgba(11, 13, 20, 0)); }
+.site .cat-wrap::before, .site .cat-wrap::after { content: ''; position: absolute; top: 0; bottom: 8px; width: 40px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .25s var(--ease); }
+.site .cat-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg), rgba(11, 13, 20, 0)); }
+.site .cat-wrap::after { right: 0; background: linear-gradient(270deg, var(--bg), rgba(11, 13, 20, 0)); }
 .site .cat-wrap.more-l::before, .site .cat-wrap.more-r::after { opacity: 1; }
-.site .cat-arrow { position: absolute; top: calc(50% - 4px); z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; margin-top: -17px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
-.site .cat-arrow[hidden] { display: none; }
-.site .cat-arrow.prev { left: 0; }
-.site .cat-arrow.next { right: 0; }
-.site .cat-arrow:hover { border-color: var(--accent-ink); }
+.site .cat-nav { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 2px; }
+.site .cat-nav[hidden] { display: none; }
+.site .cat-arrow { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); cursor: pointer; transition: opacity .2s var(--ease), border-color .2s var(--ease); }
+.site .cat-arrow:hover:not(:disabled) { border-color: var(--accent-ink); color: var(--accent-ink); }
+.site .cat-arrow:disabled { opacity: .35; cursor: default; }
 .site .cat-arrow:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 @media (max-width: 760px) {
   .site .cat-wrap { margin-left: -16px; margin-right: -16px; }
   .site .cat-wrap .cat-bar { margin-left: 0; margin-right: 0; }
-  .site .cat-arrow.prev { left: 6px; }
-  .site .cat-arrow.next { right: 6px; }
-  .site .cat-wrap::before, .site .cat-wrap::after { width: 64px; }
 }
