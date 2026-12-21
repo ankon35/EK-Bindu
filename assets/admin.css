@@ -6,7 +6,7 @@
 .shell .brand { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; }
 .shell .brand-mark { display: block; width: 28px; height: 28px; flex: none; }
 .shell .brand-word { font-size: 17px; font-weight: 700; line-height: 1; }
-.shell .brand-word b { color: var(--accent-ink); }
+.shell .brand-word b { color: var(--accent); }
 .shell .brand-role { margin-left: auto; font-size: 12px; color: var(--muted); }
 .shell .new-btn { margin: 16px 0 8px; height: 40px; justify-content: center; }
 .shell .side-label { margin: 24px 8px 8px; font-size: 12px; color: var(--muted); }

@@ -35,8 +35,9 @@ function confirmClick(btn, label, fn) {
 
 function chrome() {
   const s = S.settings;
-  document.querySelectorAll('.b-name').forEach((e) => (e.textContent = s.name));
-  document.querySelectorAll('.b-suf').forEach((e) => (e.textContent = s.suffix));
+  const [nm, suf] = View.brandParts(s);
+  document.querySelectorAll('.b-name').forEach((e) => (e.textContent = nm));
+  document.querySelectorAll('.b-suf').forEach((e) => (e.textContent = suf));
 }
 // পাতা বদলালে শিরোনাম, বিবরণ আর canonical ঠিকানাও বদলায়
 function setMeta(m) {

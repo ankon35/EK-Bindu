@@ -140,9 +140,10 @@ export function renderPage({ raw, page, arg, base }) {
   }
 
   // সব পাতায় একই অংশ
-  h = h.replaceAll('<span class="b-name"></span>', `<span class="b-name">${esc(s.name)}</span>`)
-    .replaceAll('<b class="b-suf"></b>', `<b class="b-suf">${esc(s.suffix)}</b>`)
-    .replaceAll('<span class="b-suf"></span>', `<span class="b-suf">${esc(s.suffix)}</span>`);
+  const [nm, suf] = View.brandParts(s);
+  h = h.replaceAll('<span class="b-name"></span>', `<span class="b-name">${esc(nm)}</span>`)
+    .replaceAll('<b class="b-suf"></b>', `<b class="b-suf">${esc(suf)}</b>`)
+    .replaceAll('<span class="b-suf"></span>', `<span class="b-suf">${esc(suf)}</span>`);
   h = fill(h, 'today', esc(bnDate(null, true)));
   h = fill(h, 'brandAbout', esc(s.about));
   h = fill(h, 'headSocial', View.headSocial(s));

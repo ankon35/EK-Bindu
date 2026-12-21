@@ -34,6 +34,13 @@ const View = (() => {
   const cssUrl = (u) => String(u).replace(/["'()\\\s<>&]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
   const backdrop = (src) => { const n = localName(src); const u = n ? `/img/${n}-200.webp` : src; return `<span class="lm-bg" aria-hidden="true" style="background-image:url(${cssUrl(u)})"></span>`; };
   // অ্যাডমিন থেকে আপলোড করা লোগো; না থাকলে '' (তখন সাইটের নিজের লোগো)
+  // নামের শেষ শব্দ লাল (Ekbindu + News)। আলাদা suffix দেওয়া থাকলে সেটাই লাল অংশ
+  const brandParts = (s) => {
+    const name = String((s && s.name) || ''), suf = String((s && s.suffix) || '');
+    if (suf) return [name, suf];
+    const i = name.trimEnd().lastIndexOf(' ');
+    return i > 0 ? [name.slice(0, i + 1), name.slice(i + 1)] : [name, ''];
+  };
   const logoSrc = (s) => { const u = safeImg(s && s.logo); return /^https:\/\/[^\s"'<>()\\]+$/.test(u) ? u : ''; };
   const imgMeta = (src) => { const n = localName(src); return n ? { w: LOCAL[n][0], h: LOCAL[n][1] } : null; };
 
@@ -273,6 +280,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, latest, most, videos,
+  return { SECTIONS, slugOf, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();
