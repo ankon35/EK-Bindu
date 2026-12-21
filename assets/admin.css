@@ -363,3 +363,21 @@
   .shell .denied { flex-wrap: wrap; }
   .shell .hello h2 { font-size: 18px; }
 }
+
+/* নিশ্চিত হওয়ার পপআপ */
+.cfm { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-2); border-radius: 16px; background: var(--card); color: var(--text); box-shadow: 0 24px 64px rgba(0,0,0,.55); }
+.cfm::backdrop { background: rgba(4, 5, 9, .7); backdrop-filter: blur(2px); }
+.cfm[open] { animation: cfm-in .18s var(--ease); }
+@keyframes cfm-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.cfm-box { display: grid; gap: 14px; padding: 22px; }
+.cfm-head { display: flex; align-items: center; gap: 12px; }
+.cfm-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.cfm-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--raised); }
+.cfm-ic.danger { background: rgba(225, 29, 46, .14); color: #ff6b7a; }
+.cfm-body { margin: 0; font-size: 14px; line-height: 1.7; color: var(--text-2); }
+.cfm-body b { color: var(--text); font-weight: 600; }
+.cfm-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.btn-danger { background: #c8102e; color: #fff; border-color: transparent; }
+.btn-danger:hover { background: #a80d26; }
+.shell .del-m:hover { color: #ff6b7a; }
+@media (prefers-reduced-motion: reduce) { .cfm[open] { animation: none; } }

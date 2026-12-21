@@ -33,6 +33,24 @@ function confirmClick(btn, label, fn) {
   setTimeout(() => { if (btn.isConnected) { btn.innerHTML = old; btn.classList.remove('confirming'); delete btn.dataset.armed; } }, 3000);
 }
 
+/* নিশ্চিত হওয়ার পপআপ (<dialog>): Esc বা বাইরে চাপলে বাতিল। ফেরত দেয় true/false */
+function confirmDialog({ title, body, ok = 'মুছে ফেলুন', danger = true }) {
+  return new Promise((done) => {
+    const d = document.createElement('dialog');
+    d.className = 'cfm';
+    d.setAttribute('aria-labelledby', 'cfmT');
+    d.innerHTML = `<form method="dialog" class="cfm-box">
+      <div class="cfm-head"><span class="cfm-ic${danger ? ' danger' : ''}">${icon(danger ? 'trash-2' : 'check', 20)}</span><h2 id="cfmT">${esc(title)}</h2></div>
+      <p class="cfm-body">${body}</p>
+      <div class="cfm-act"><button value="no" class="btn btn-ghost" autofocus>বাতিল</button><button value="yes" class="btn ${danger ? 'btn-danger' : 'btn-accent'}">${esc(ok)}</button></div>
+    </form>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', (e) => { if (e.target === d) d.close('no'); });
+    d.addEventListener('close', () => { const yes = d.returnValue === 'yes'; d.remove(); done(yes); }, { once: true });
+    d.showModal();
+  });
+}
+
 function chrome() {
   const s = S.settings;
   const [nm, suf] = View.brandParts(s);
@@ -1478,7 +1496,7 @@ async function loadMembers() {
       ${m.role === 'super' ? '' : `<div class="mem-act">
         <button type="button" class="btn btn-ghost btn-sm" data-edit-m>${icon('pencil', 16)}<span class="hide-sm">সম্পাদনা</span></button>
         <button type="button" class="btn btn-ghost btn-sm" data-pw-m>${icon('key-round', 16)}<span class="hide-sm">পাসওয়ার্ড</span></button>
-        <button type="button" class="btn btn-ghost btn-sm icon-btn" data-del-m aria-label="মুছুন">${icon('trash-2', 16)}</button></div>`}
+        <button type="button" class="btn btn-ghost btn-sm del-m" data-del-m aria-label="${esc(memberLabel(m))} কে মুছে ফেলুন">${icon('trash-2', 16)}<span class="hide-sm">মুছুন</span></button></div>`}
     </div>
     <div class="pchips">${permChips(m)}</div>
     <div class="mem-form" hidden></div>
@@ -1518,11 +1536,17 @@ async function loadMembers() {
         toast('নতুন পাসওয়ার্ড বসেছে'); slot.hidden = true;
       };
     });
-    if (del) del.onclick = () => confirmClick(del, 'নিশ্চিত?', async () => {
+    if (del) del.onclick = async () => {
+      const yes = await confirmDialog({ title: 'মেম্বার মুছে ফেলবেন?',
+        body: `<b>${esc(memberLabel(m))}</b>${m.name ? ` (${esc(m.email)})` : ''} এর অ্যাকাউন্ট পুরোপুরি মুছে যাবে, আর এই ইমেইল দিয়ে প্যানেলে ঢোকা যাবে না। তার বানানো ${bn(m.posts || 0)}টি ফটোকার্ড সাইটে থেকে যাবে। এটা ফেরানো যায় না; সাময়িকভাবে আটকাতে চাইলে সম্পাদনা থেকে অ্যাকাউন্ট বন্ধ করুন।`,
+        ok: 'হ্যাঁ, মুছে ফেলুন' });
+      if (!yes) return;
+      del.disabled = true;
       const res = await Live.members.remove(m.id);
+      del.disabled = false;
       if (res.error) { toast(res.error); return; }
       toast(`${memberLabel(m)} মুছে ফেলা হয়েছে`); memberCache = null; loadMembers();
-    });
+    };
   });
 }
 
