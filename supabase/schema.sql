@@ -90,12 +90,12 @@ create table if not exists public.categories (
   created_at timestamptz not null default now()
 );
 insert into public.categories (name, slug, icon, position) values
-  ('শীর্ষ ফটোকার্ড', 'top-photocards', 'image', 1),
-  ('সর্বশেষ আপডেট', 'latest-updates', 'clock', 2),
-  ('শীর্ষ জাতীয় খবর', 'national', 'landmark', 3),
-  ('শীর্ষ আন্তর্জাতিক', 'international', 'globe', 4),
+  ('শীর্ষ ফটোকার্ড', 'top-photocards', 'flame', 1),
+  ('সর্বশেষ আপডেট', 'latest-updates', 'bell-ring', 2),
+  ('শীর্ষ জাতীয় খবর', 'national', 'flag', 3),
+  ('শীর্ষ আন্তর্জাতিক', 'international', 'earth', 4),
   ('বাড়ি বিক্রি', 'house-sale', 'house', 5),
-  ('গাড়ি বিক্রি', 'car-sale', 'car', 6),
+  ('গাড়ি বিক্রি', 'car-sale', 'car-front', 6),
   ('সফলতার গল্প', 'success-stories', 'trophy', 7)
 on conflict do nothing;
 

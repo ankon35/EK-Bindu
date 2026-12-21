@@ -9,16 +9,16 @@ const FRAMES = {
 
 // শুরুর বিভাগ। আসল তালিকা অ্যাডমিন প্যানেল থেকে আসে (Supabase এ categories টেবিল)
 const CATEGORIES = [
-  { name: 'শীর্ষ ফটোকার্ড', slug: 'top-photocards', icon: 'image' },
-  { name: 'সর্বশেষ আপডেট', slug: 'latest-updates', icon: 'clock' },
-  { name: 'শীর্ষ জাতীয় খবর', slug: 'national', icon: 'landmark' },
-  { name: 'শীর্ষ আন্তর্জাতিক', slug: 'international', icon: 'globe' },
+  { name: 'শীর্ষ ফটোকার্ড', slug: 'top-photocards', icon: 'flame' },
+  { name: 'সর্বশেষ আপডেট', slug: 'latest-updates', icon: 'bell-ring' },
+  { name: 'শীর্ষ জাতীয় খবর', slug: 'national', icon: 'flag' },
+  { name: 'শীর্ষ আন্তর্জাতিক', slug: 'international', icon: 'earth' },
   { name: 'বাড়ি বিক্রি', slug: 'house-sale', icon: 'house' },
-  { name: 'গাড়ি বিক্রি', slug: 'car-sale', icon: 'car' },
+  { name: 'গাড়ি বিক্রি', slug: 'car-sale', icon: 'car-front' },
   { name: 'সফলতার গল্প', slug: 'success-stories', icon: 'trophy' },
 ];
 // বিভাগের আইকন বেছে নেওয়ার তালিকা
-const CAT_ICONS = ['image', 'clock', 'landmark', 'globe', 'house', 'car', 'trophy', 'newspaper', 'flame', 'zap', 'star', 'award', 'heart', 'briefcase', 'megaphone', 'flag', 'building-2', 'users', 'tag', 'shopping-bag', 'sparkles', 'trending-up', 'circle-play', 'layers'];
+const CAT_ICONS = ['flame', 'bell-ring', 'flag', 'earth', 'house', 'car-front', 'trophy', 'crown', 'star', 'zap', 'newspaper', 'landmark', 'globe', 'plane', 'key-round', 'building-2', 'medal', 'award', 'sparkles', 'heart', 'hand-heart', 'users', 'briefcase', 'banknote', 'shopping-bag', 'tag', 'megaphone', 'mic', 'vote', 'scale', 'graduation-cap', 'stethoscope', 'wheat', 'cloud-sun', 'film', 'camera', 'circle-play', 'trending-up', 'image', 'clock', 'layers'];
 
 const SEED = {
   settings: {

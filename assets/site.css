@@ -357,3 +357,4 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
   .site .cat-wrap { margin-left: -16px; margin-right: -16px; }
   .site .cat-wrap .cat-bar { margin-left: 0; margin-right: 0; }
 }
+.site .cat-ic svg { stroke-width: 1.9; }

@@ -129,7 +129,7 @@ const View = (() => {
     if (!cats.length) return '';
     return cats.map((c, i) => {
       const on = active && c.slug === active.slug;
-      return `<a class="cat-pill${on ? ' on' : ''}" href="${i ? '/?cat=' + encodeURIComponent(c.slug) : '/'}" data-cat="${esc(c.slug)}"${on ? ' aria-current="true"' : ''}><span class="cat-ic">${icon(c.icon || 'layers', 14)}</span><span>${esc(c.name)}</span></a>`;
+      return `<a class="cat-pill${on ? ' on' : ''}" href="${i ? '/?cat=' + encodeURIComponent(c.slug) : '/'}" data-cat="${esc(c.slug)}"${on ? ' aria-current="true"' : ''}><span class="cat-ic">${icon(c.icon || 'layers', 16)}</span><span>${esc(c.name)}</span></a>`;
     }).join('');
   }
   // আরও কার্ড থাকলে বোতাম। জাভাস্ক্রিপ্ট ছাড়া (আর সার্চ ইঞ্জিনের কাছে) এটা বিভাগের পাতার লিংক
