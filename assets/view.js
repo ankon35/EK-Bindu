@@ -70,8 +70,6 @@ const View = (() => {
       <a class="pc-img" href="${path.news(c.id)}"><span class="sr-only">${esc(c.headline)}</span><canvas aria-hidden="true"></canvas></a>
       <div class="pc-foot">
         <span class="shares num">${readLabel(c)}</span>
-        <button class="btn btn-ghost btn-sm icon-btn" data-copy aria-label="শিরোনাম কপি" title="শিরোনাম কপি">${icon('copy', 16)}</button>
-        ${canDl ? `<button class="btn btn-ghost btn-sm icon-btn" data-dl aria-label="ফটোকার্ড ডাউনলোড" title="ফটোকার্ড ডাউনলোড">${icon('download', 16)}</button>` : ''}
       </div>
     </article>`;
   }

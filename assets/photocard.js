@@ -55,6 +55,7 @@ async function renderCard(canvas, card, settings) {
 
   const SIDE = 24;          // বাম পাশের রঙিন ফ্রেম
   const PHOTO_H = 620;
+  const BAR = 136;          // উপরের পট্টি: বিভাগ আর ব্র্যান্ডের ব্যাজ এখানে, ছবির ওপরে নয়
   const PAD = 72;
 
   // পটভূমি
@@ -64,24 +65,18 @@ async function renderCard(canvas, card, settings) {
   // ছবি থাকলে উপরে ছবি; না থাকলে শুধু লেখার কার্ড (উক্তি, ছোট আপডেট)
   const textOnly = !img;
   if (img) {
-    const w = CARD - SIDE, h = PHOTO_H;
+    const w = CARD - SIDE, h = PHOTO_H - BAR;
     const s = Math.max(w / img.width, h / img.height);
     const sw = w / s, sh = h / s;
     // লম্বা ছবি উপরের দিক থেকে দেখাই (মাঝখান থেকে কাটলে শিরোনাম/লোগো হারায়), উপরে সামান্য জায়গা ছেড়ে
     const sy = (img.height - sh) * 0.04;
-    ctx.drawImage(img, (img.width - sw) / 2, sy, sw, sh, SIDE, 0, w, h);
+    ctx.drawImage(img, (img.width - sw) / 2, sy, sw, sh, SIDE, BAR, w, h);
     // ছবির নিচের অংশ ধীরে পটভূমিতে মিশে যায়
     const fade = ctx.createLinearGradient(0, PHOTO_H - 260, 0, PHOTO_H + 2);
     fade.addColorStop(0, 'rgba(11,13,20,0)');
     fade.addColorStop(1, 'rgba(11,13,20,1)');
     ctx.fillStyle = fade;
     ctx.fillRect(SIDE, PHOTO_H - 260, CARD - SIDE, 262);
-    // উপরের দিকে হালকা ছায়া, যাতে ব্যাজ পড়া যায়
-    const top = ctx.createLinearGradient(0, 0, 0, 180);
-    top.addColorStop(0, 'rgba(11,13,20,.55)');
-    top.addColorStop(1, 'rgba(11,13,20,0)');
-    ctx.fillStyle = top;
-    ctx.fillRect(SIDE, 0, CARD - SIDE, 180);
   } else {
     ctx.fillStyle = '#11141c';
     ctx.fillRect(SIDE, 0, CARD - SIDE, CARD);
@@ -96,9 +91,9 @@ async function renderCard(canvas, card, settings) {
   ctx.textBaseline = 'middle';
   const catW = ctx.measureText(card.category).width + 40;
   ctx.fillStyle = frame;
-  roundRect(ctx, PAD, 56, catW, 56, 8);
+  roundRect(ctx, PAD, 40, catW, 56, 8);
   ctx.fillStyle = onFrame;
-  ctx.fillText(card.category, PAD + 20, 86);
+  ctx.fillText(card.category, PAD + 20, 70);
 
   // ব্র্যান্ড ব্যাজ
   const brand = settings.name + settings.suffix;
@@ -106,14 +101,14 @@ async function renderCard(canvas, card, settings) {
   const bw = ctx.measureText(brand).width + 72;
   const bx = CARD - PAD + 24 - bw;
   ctx.fillStyle = '#fff';
-  roundRect(ctx, bx, 56, bw, 56, 8);
+  roundRect(ctx, bx, 40, bw, 56, 8);
   ctx.fillStyle = frame;
-  ctx.beginPath(); ctx.arc(bx + 28, 84, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(bx + 28, 68, 7, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#11141c';
-  ctx.fillText(settings.name, bx + 46, 86);
+  ctx.fillText(settings.name, bx + 46, 70);
   const nw = ctx.measureText(settings.name).width;
   ctx.fillStyle = frame === FRAMES.amber.color ? '#b5701a' : frame;
-  ctx.fillText(settings.suffix, bx + 46 + nw, 86);
+  ctx.fillText(settings.suffix, bx + 46 + nw, 70);
 
   // শিরোনাম, লম্বা হলে ফন্ট ছোট হয়
   const maxW = CARD - PAD - 64;

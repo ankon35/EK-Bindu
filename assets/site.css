@@ -339,3 +339,4 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
   .site .cat-pill { height: 42px; font-size: 14px; padding-right: 16px; gap: 8px; }
   .site .cat-ic { width: 28px; height: 28px; }
 }
+.site .pc-foot:has(.shares:empty) { display: none; }
