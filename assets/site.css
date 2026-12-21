@@ -67,8 +67,9 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 .site .hero .latest-list li[hidden] { display: none; }
 .site .lead-link { display: block; }
 .site .hero-main { min-width: 0; }
-.site .hero-more:not(:empty) { margin-top: 36px; }
-.site .hm-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.site .hero > .hero-more { grid-column: 1 / -1; min-width: 0; }
+.site .hero > .hero-more:empty { display: none; }
+.site .hm-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 28px; }
 .site .hm-list li { border-bottom: 1px solid var(--line); }
 .site .hm-list a { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; padding: 14px 0; }
 .site .hm-list .thumb { width: 72px; height: 72px; }
@@ -208,6 +209,7 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 @media (max-width: 1100px) {.site .lower, .site .story-grid { grid-template-columns: minmax(0, 1fr); }
 /* ব্রেকিং নিউজের পাশে সর্বশেষ, ফোনে গিয়ে তবেই নিচে নামে */
 .site .hero { grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; }
+.site .hm-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .site .lead .lead-title { font-size: 32px; }
 .site .latest-list a { grid-template-columns: 1fr 72px; gap: 12px; padding: 12px 0; }
 .site .latest-list .thumb { width: 72px; height: 72px; }
@@ -358,3 +360,14 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
   .site .cat-wrap .cat-bar { margin-left: 0; margin-right: 0; }
 }
 .site .cat-ic svg { stroke-width: 1.9; }
+
+/* বিভাগ বার এখন নাভবারের নিচে, সদ্যপ্রাপ্ত স্ট্রিপের উপরে */
+.site .cat-strip { padding-top: 10px; }
+.site .cat-strip[hidden] { display: none; }
+.site .cat-strip .cat-bar { padding-bottom: 14px; margin-bottom: 0; }
+@media (min-width: 761px) {
+  .site .cat-strip > .wrap { display: flex; align-items: center; gap: 12px; }
+  .site .cat-strip .cat-wrap { flex: 1; min-width: 0; }
+  .site .cat-strip .cat-nav { order: 2; margin: -4px 0 0; }
+}
+.site #cards { scroll-margin-top: 56px; }

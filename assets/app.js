@@ -271,6 +271,10 @@ $('#catBar').addEventListener('click', (e) => {
   renderCards();
   centerCat(true);
   setMeta(View.meta(S, 'home'));
+  // বার এখন পাতার একদম উপরে, কার্ড নিচে; তাই বেছে নেওয়া বিভাগের কার্ডে নিয়ে যাই
+  const cards = $('#cards');
+  if (cards.getBoundingClientRect().top > innerHeight * 0.4 || cards.getBoundingClientRect().bottom < 0)
+    cards.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 });
 // বেছে নেওয়া বোতাম মাঝখানে আসে, তাই দুই পাশের বিভাগও দেখা যায়
 // নিজের মসৃণ স্ক্রল: সব ফোনে একই রকম, ধীরে থামে
@@ -451,9 +455,11 @@ function siteRender() {
   }
   siteChrome(page, arg);
   $('#pageHome').hidden = page !== 'home';
+  const stripWas = $('#catStrip').hidden;
+  $('#catStrip').hidden = page !== 'home';
   $('#pageSection').hidden = page !== 'section' && page !== 'search';
   $('#pageNews').hidden = page !== 'news';
-  if (page === 'home') renderHome();
+  if (page === 'home') { renderHome(); if (stripWas) requestAnimationFrame(() => centerCat(false)); } // লুকানো অবস্থায় মাপ শূন্য ছিল
   if (page === 'section') renderSection(arg);
   if (page === 'search') renderSearch(arg);
   if (page === 'news') renderNews(arg);

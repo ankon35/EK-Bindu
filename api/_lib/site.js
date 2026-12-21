@@ -161,6 +161,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
   const listPage = pageKind === 'section' || pageKind === 'search';
   if (!listPage) h = h.replace('<h1 class="page-title" id="secTitle"></h1>', '<div class="page-title" id="secTitle" role="heading" aria-level="1"></div>');
   h = hidden(h, 'pageHome', pageKind !== 'home');
+  h = hidden(h, 'catStrip', pageKind !== 'home');
   h = hidden(h, 'pageSection', !listPage);
   h = hidden(h, 'pageNews', pageKind !== 'news');
 

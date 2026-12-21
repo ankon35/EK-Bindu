@@ -41,6 +41,18 @@
     </div>
   </header>
 
+  <div class="cat-strip" id="catStrip">
+    <div class="wrap">
+      <div class="cat-nav" id="catNav" hidden>
+        <button type="button" class="cat-arrow" id="catPrev" aria-label="আগের বিভাগ" aria-controls="catBar"><span data-i="chevron-left" data-s="18"></span></button>
+        <button type="button" class="cat-arrow" id="catNext" aria-label="পরের বিভাগ" aria-controls="catBar"><span data-i="chevron-right" data-s="18"></span></button>
+      </div>
+      <div class="cat-wrap" id="catWrap">
+        <nav class="cat-bar" id="catBar" aria-label="বিভাগ"></nav>
+      </div>
+    </div>
+  </div>
+
   <div class="ticker" role="region" aria-label="সদ্যপ্রাপ্ত সংবাদ">
     <div class="wrap ticker-in">
       <span class="ticker-label"><span class="live-dot" aria-hidden="true"></span>সদ্যপ্রাপ্ত</span>
@@ -55,24 +67,17 @@
       <section class="wrap section hero" id="lead">
         <div class="hero-main">
           <article class="lead" id="leadStory"></article>
-          <div class="hero-more" id="heroMore"></div>
         </div>
         <aside class="latest">
           <div class="col-head"><h2>সর্বশেষ</h2></div>
           <ol class="latest-list" id="latestList"></ol>
         </aside>
+        <div class="hero-more" id="heroMore"></div>
       </section>
 
       <div class="wrap ad-row" id="adTop"></div>
 
       <section class="wrap section" id="cards">
-        <div class="cat-nav" id="catNav" hidden>
-          <button type="button" class="cat-arrow" id="catPrev" aria-label="আগের বিভাগ" aria-controls="catBar"><span data-i="chevron-left" data-s="18"></span></button>
-          <button type="button" class="cat-arrow" id="catNext" aria-label="পরের বিভাগ" aria-controls="catBar"><span data-i="chevron-right" data-s="18"></span></button>
-        </div>
-        <div class="cat-wrap" id="catWrap">
-          <nav class="cat-bar" id="catBar" aria-label="বিভাগ"></nav>
-        </div>
         <div class="sec-head">
           <h2 class="sec-title"><span id="cardTitle"></span> <span class="count num" id="cardCount"></span></h2>
         </div>
