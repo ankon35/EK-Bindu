@@ -203,6 +203,9 @@ function renderHome() {
   renderCards();
   setAd($('#adTop'), loading() ? '' : View.ad('top', S.settings));
   setAd($('#adMid'), loading() ? '' : View.ad('mid', S.settings));
+  const tiles = loading() ? '' : View.catTiles(S);
+  if ($('#ctGrid').dataset.k !== tiles) { $('#ctGrid').dataset.k = tiles; $('#ctGrid').innerHTML = tiles; }
+  $('#catTiles').hidden = !tiles;
   if (loading()) {
     $('#leadStory').innerHTML = SK.lead();
     $('#latestList').innerHTML = SK.latest();
@@ -444,6 +447,7 @@ function siteRender() {
       $('#catBar').dataset.k = catKey(View.homeCards(S, published(), catParam()).cats); // সার্ভারের আঁকা বার, আবার আঁকার দরকার নেই
       centerCat(false);
       $('#adTop').dataset.k = View.ad('top', S.settings);
+      $('#ctGrid').dataset.k = View.catTiles(S);
       $('#adMid').dataset.k = View.ad('mid', S.settings);
     }
     const d = page === 'news' && arg && View.story(S, arg);
@@ -561,6 +565,7 @@ const dropHTML = (img, title = 'ছবি আপলোড করুন') => {
 };
 function setThumb(root, src) {
   const t = $('.drop-thumb', root);
+  if (!src) { t.style.backgroundImage = ''; t.innerHTML = icon('upload', 20); return; }
   t.style.backgroundImage = `url('${src}')`; t.innerHTML = '';
 }
 
@@ -826,7 +831,19 @@ async function addCatInline(sel, card) {
   sel.value = card.category;
   sel.form.oninput();
 }
-let iconOpen = -1;
+let iconOpen = -1, cardOpen = -1;
+// প্রচ্ছদের বিভাগ কার্ডের তথ্য: ছবি, ছোট বর্ণনা, ফেসবুক পেজের নাম আর লিংক
+const catCardForm = (c) => `<form class="cat-card" id="ccf" novalidate>
+  <div class="field"><span class="lbl">কার্ডের ছবি <span class="hint">ডান পাশে বসবে</span></span>${dropHTML(c.image, c.image ? 'ছবি বদলান' : 'ছবি আপলোড করুন')}
+    ${c.image ? '<button type="button" class="btn btn-ghost btn-sm" data-noimg>ছবি সরান</button>' : ''}</div>
+  <div class="field"><label for="ccb">ছোট বর্ণনা <span class="hint">নামের নিচে এক লাইন</span></label><input class="input" id="ccb" name="blurb" maxlength="120" value="${esc(c.blurb || '')}" placeholder="যেমন: দেশের গুরুত্বপূর্ণ প্রধান সংবাদ"></div>
+  <div class="row2">
+    <div class="field"><label for="ccn">ফেসবুক পেজের নাম</label><input class="input" id="ccn" name="fb_name" maxlength="60" value="${esc(c.fb_name || '')}" placeholder="যেমন: Ekbindu জাতীয়"></div>
+    <div class="field"><label for="ccu">ফেসবুক লিংক</label><input class="input" id="ccu" name="fb_url" inputmode="url" spellcheck="false" value="${esc(c.fb_url || '')}" placeholder="https://www.facebook.com/…"></div>
+  </div>
+  <p class="login-err" id="ccErr" role="alert" hidden></p>
+  <div class="actions"><button type="button" class="btn btn-ghost btn-sm" data-cardx>বাতিল</button><button class="btn btn-primary btn-sm">${icon('check', 16)}সেভ করুন</button></div>
+</form>`;
 function vCats() {
   const w = S.canWrite;
   const cats = S.categories;
@@ -854,7 +871,9 @@ function vCats() {
         ${w ? `<span class="cat-act">
           <button class="btn btn-ghost btn-sm icon-btn" data-up="${i}" aria-label="উপরে" ${i ? '' : 'disabled'}>${icon('arrow-up', 16)}</button>
           <button class="btn btn-ghost btn-sm icon-btn" data-down="${i}" aria-label="নিচে" ${i < cats.length - 1 ? '' : 'disabled'}>${icon('arrow-down', 16)}</button>
+          ${View.isAuto(c) ? '' : `<button class="btn btn-ghost btn-sm icon-btn${cardOpen === i ? ' on' : ''}" data-card="${i}" aria-label="প্রচ্ছদের কার্ড: ছবি আর ফেসবুক" title="প্রচ্ছদের কার্ড: ছবি আর ফেসবুক" aria-expanded="${cardOpen === i}">${icon('image', 16)}</button>`}
           <button class="btn btn-ghost btn-sm icon-btn" data-del="${i}" aria-label="মুছুন">${icon('trash-2', 16)}</button></span>` : ''}
+        ${cardOpen === i && w && !View.isAuto(c) ? catCardForm(c) : ''}
         ${iconOpen === i && w ? `<div class="cat-icons" role="group" aria-label="আইকন">${CAT_ICONS.map((n) => `<button type="button" class="${n === c.icon ? 'on' : ''}" data-pick="${n}" aria-label="${n}">${icon(n, 18)}</button>`).join('')}</div>` : ''}
       </li>`).join('') || '<li class="muted-sm cat-none">কোনো বিভাগ নেই</li>'}</ol>
     ${w ? `<form class="tk-add" id="ca"><input class="input" name="n" placeholder="নতুন বিভাগের নাম, যেমন: খেলাধুলা" maxlength="60"><button class="btn btn-primary">${icon('plus', 16)}যোগ করুন</button></form>` : ''}
@@ -884,18 +903,41 @@ function vCats() {
     const b = e.target.closest('button');
     if (!b) return;
     const next = list();
-    if (b.dataset.icon != null) { iconOpen = iconOpen === +b.dataset.icon ? -1 : +b.dataset.icon; return vCats(); }
+    if (b.closest('#ccf')) return;
+    if (b.dataset.icon != null) { iconOpen = iconOpen === +b.dataset.icon ? -1 : +b.dataset.icon; cardOpen = -1; return vCats(); }
+    if (b.dataset.card != null) { cardOpen = cardOpen === +b.dataset.card ? -1 : +b.dataset.card; iconOpen = -1; return vCats(); }
     if (b.dataset.pick) { next[iconOpen].icon = b.dataset.pick; iconOpen = -1; return save(next); }
-    const swap = (i, j) => { [next[i], next[j]] = [next[j], next[i]]; iconOpen = -1; return save(next); };
+    const swap = (i, j) => { [next[i], next[j]] = [next[j], next[i]]; iconOpen = -1; cardOpen = -1; return save(next); };
     if (b.dataset.up) return swap(+b.dataset.up, +b.dataset.up - 1);
     if (b.dataset.down) return swap(+b.dataset.down, +b.dataset.down + 1);
     if (b.dataset.del) {
       const i = +b.dataset.del, k = count(next[i].name);
       if (k && !confirm(`“${next[i].name}” বিভাগে ${bn(k)}টি ফটোকার্ড আছে। মুছলে কার্ডগুলো থাকবে, কিন্তু এই বিভাগের বোতাম আর থাকবে না। মুছবেন?`)) return;
-      next.splice(i, 1); iconOpen = -1;
+      next.splice(i, 1); iconOpen = -1; cardOpen = -1;
       return save(next, 'বিভাগ মুছে ফেলা হয়েছে');
     }
   };
+  const cf = $('#ccf');
+  if (cf) {
+    const i = cardOpen;
+    let img = S.categories[i].image || '';
+    bindDrop(cf, (url, data) => { img = url; setThumb(cf, data); });
+    $('[data-cardx]', cf).onclick = () => { cardOpen = -1; vCats(); };
+    const noImg = $('[data-noimg]', cf);
+    if (noImg) noImg.onclick = () => { img = ''; setThumb(cf, ''); noImg.remove(); };
+    cf.onsubmit = async (e) => {
+      e.preventDefault();
+      const el = cf.elements, err = $('#ccErr');
+      const fb_url = el.fb_url.value.trim(), fb_name = el.fb_name.value.replace(/\s+/g, ' ').trim();
+      const fail = (m) => { err.textContent = m; err.hidden = false; };
+      if (fb_url && !View.fbOk(fb_url)) return fail('ফেসবুক লিংকটা https://www.facebook.com/… এর মতো হতে হবে');
+      if (fb_name && !fb_url) return fail('নামের সাথে ফেসবুক লিংকটাও দিন');
+      const next = list();
+      next[i] = { ...next[i], image: img, blurb: el.blurb.value.replace(/\s+/g, ' ').trim(), fb_name, fb_url };
+      cardOpen = -1;
+      await save(next, 'বিভাগের কার্ড আপডেট হয়েছে');
+    };
+  }
   $('#ca').onsubmit = async (e) => {
     e.preventDefault();
     const v = e.target.n.value;

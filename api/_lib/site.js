@@ -42,7 +42,7 @@ export async function loadData() {
     sbGet('ticker_items?select=text&order=position'),
     sbGet('videos?select=yt_id,title,duration&order=position'),
     sbGet(`cards?select=${CARD_COLS}&status=eq.published&order=date.desc,id.desc&limit=500`),
-    sbGet('categories?select=name,slug,icon&order=position').catch(() => null), // পুরোনো ডেটাবেসে টেবিল না থাকলে শুরুর বিভাগ
+    sbGet('categories?select=name,slug,icon,blurb,image,fb_name,fb_url&order=position').catch(() => sbGet('categories?select=name,slug,icon&order=position')).catch(() => null), // পুরোনো ডেটাবেসে টেবিল না থাকলে শুরুর বিভাগ
   ]);
   const raw = { settings: settings[0] || null, lead: lead[0] || null, ticker, videos, cards, categories };
   memo = { at: Date.now(), data: raw };
@@ -181,6 +181,8 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     // বিভাগ বোতাম; ?cat=slug দিয়ে শেয়ার করা লিংকে সেই বিভাগের কার্ডই প্রথমে আসে
     const hc = View.homeCards(st, pub, cat);
     h = fill(h, 'catBar', View.catBar(hc.cats, hc.active));
+    h = fill(h, 'ctGrid', View.catTiles(st, true));
+    h = hidden(h, 'catTiles', !View.catTiles(st));
     h = fill(h, 'cardTitle', esc(hc.active ? hc.active.name : 'ফটোকার্ড'));
     h = fill(h, 'cardCount', hc.auto ? '' : bn(hc.list.length) + 'টি');
     h = fill(h, 'cardGrid', hc.list.slice(0, View.PAGE).map((c) => View.card(c, true)).join('') || View.empty('এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));

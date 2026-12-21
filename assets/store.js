@@ -144,6 +144,9 @@ const Live = (() => {
     return r;
   };
 
+  // বিভাগের ঘর: প্রচ্ছদের বিভাগ কার্ডে ছবি, বর্ণনা আর ফেসবুক পেজ
+  const CAT_FIELDS = ['name', 'slug', 'icon', 'blurb', 'image', 'fb_name', 'fb_url'];
+  const catRow = (c) => Object.fromEntries(CAT_FIELDS.map((k) => [k, k === 'icon' ? c.icon || 'layers' : c[k] || '']));
   // সার্ভার থেকে আসা বা Supabase থেকে আনা সারি → সাইটের অবস্থা
   function sbApply(raw) {
     const l = raw.lead;
@@ -152,7 +155,7 @@ const Live = (() => {
       settings: raw.settings ? { ...SEED.settings, ...raw.settings } : SEED.settings,
       lead: l ? { category: l.category, label: l.label, title: l.title, summary: l.summary, body: l.body, image: l.image, author: l.author, updated: l.updated_label } : null,
       ticker: raw.ticker.map((t) => t.text),
-      categories: Array.isArray(raw.categories) ? raw.categories.map((c) => ({ name: c.name, slug: c.slug, icon: c.icon })) : null,
+      categories: Array.isArray(raw.categories) ? raw.categories.map(catRow) : null,
       videos: raw.videos.map((v) => ({ yt: v.yt_id, title: v.title, dur: v.duration })),
     };
     cards = raw.cards;
@@ -176,7 +179,9 @@ const Live = (() => {
         sb.from('videos').select('yt_id,title,duration').order('position'),
         sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at' + (ownerCols ? ',' + OWNER_FIELDS.join(',') : '')).order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
         // টেবিল না থাকলেও (পুরোনো ডেটাবেস) সাইট চলে, তখন শুরুর বিভাগগুলো
-        sb.from('categories').select('name,slug,icon').order('position').then((r) => r, () => ({ data: null })),
+        sb.from('categories').select(CAT_FIELDS.join(',')).order('position')
+          .then((r) => (r.error ? sb.from('categories').select('name,slug,icon').order('position') : r)) // কার্ডের ঘর না থাকা পুরোনো ডেটাবেস
+          .then((r) => r, () => ({ data: null })),
       ]);
       // পুরোনো ডেটাবেসে created_by কলাম নেই: সেটা ছাড়া আবার আনি
       if (cd.error && ownerCols && /created_by|created_at/.test(cd.error.message || '')) { ownerCols = false; return sbLoad(); }
@@ -285,7 +290,7 @@ const Live = (() => {
     if (patch.settings) sbOk(await sb.from('settings').upsert({ id: 1, ...patch.settings }));
     if (patch.lead) sbOk(await sb.from('lead_story').upsert(leadToRow(patch.lead)));
     if (patch.ticker) sbOk(await sb.rpc('replace_ticker', { items: patch.ticker }));
-    if (patch.categories) sbOk(await sb.rpc('replace_categories', { items: patch.categories.map((c) => ({ name: c.name, slug: c.slug, icon: c.icon || 'layers', old: c.old || '' })) }));
+    if (patch.categories) sbOk(await sb.rpc('replace_categories', { items: patch.categories.map((c) => ({ ...catRow(c), old: c.old || '' })) }));
     if (patch.videos) sbOk(await sb.rpc('replace_videos', { items: patch.videos.map((v) => ({ yt_id: v.yt, title: v.title || '', duration: v.dur || '' })) }));
   }
   async function saveSite(patch) {
@@ -296,7 +301,7 @@ const Live = (() => {
       const map = new Map(clean.categories.filter((c) => c.old && c.old !== c.name).map((c) => [c.old, c.name]));
       cards.forEach((c) => { if (map.has(c.category)) { c.category = map.get(c.category); renamed.push(c); } });
       if (site?.lead && map.has(site.lead.category)) site.lead = { ...site.lead, category: map.get(site.lead.category) };
-      clean.categories = clean.categories.map(({ name, slug, icon }) => ({ name, slug, icon: icon || 'layers' }));
+      clean.categories = clean.categories.map(catRow);
     }
     site = { ...(site || {}), ...clean };
     emit();

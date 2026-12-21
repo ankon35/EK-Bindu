@@ -138,6 +138,16 @@ insert into public.categories (name, slug, icon, position) values
   ('গাড়ি বিক্রি', 'car-sale', 'car-front', 6),
   ('সফলতার গল্প', 'success-stories', 'trophy', 7)
 on conflict do nothing;
+-- প্রচ্ছদের বিভাগ কার্ড: ছোট বর্ণনা, ডান পাশের ছবি, নিচে ফেসবুক পেজের নাম আর লিংক
+alter table public.categories add column if not exists blurb   text not null default '';
+alter table public.categories add column if not exists image   text not null default '';
+alter table public.categories add column if not exists fb_name text not null default '';
+alter table public.categories add column if not exists fb_url  text not null default '';
+alter table public.categories drop constraint if exists categories_card_check;
+alter table public.categories add constraint categories_card_check check (
+  char_length(blurb) <= 120 and char_length(fb_name) <= 60
+  and (image = '' or (image ~ '^https://[^[:space:]"''<>()\\]+$' and char_length(image) <= 500))
+  and (fb_url = '' or (fb_url ~* '^https://([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me)(/[^[:space:]"''<>]*)?$' and char_length(fb_url) <= 300)));
 
 -- ---------- ভিডিও ----------
 create table if not exists public.videos (
@@ -265,6 +275,8 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  prev jsonb;
 begin
   if not public.has_perm('categories') then
     raise exception 'বিভাগ বদলানোর অনুমতি নেই' using errcode = '42501';
@@ -275,9 +287,16 @@ begin
   update public.lead_story l set category = trim(v ->> 'name')
   from jsonb_array_elements(coalesce(items, '[]'::jsonb)) as v
   where coalesce(v ->> 'old', '') <> '' and l.category = v ->> 'old' and trim(v ->> 'name') <> v ->> 'old';
+  -- পুরোনো অ্যাপ কার্ডের ঘরগুলো না পাঠালে আগের মানই থাকে (লিংক দিয়ে মিলিয়ে)
+  select coalesce(jsonb_object_agg(c.slug, jsonb_build_object('blurb', c.blurb, 'image', c.image, 'fb_name', c.fb_name, 'fb_url', c.fb_url)), '{}')
+    into prev from public.categories c;
   delete from public.categories where true;
-  insert into public.categories (name, slug, icon, position)
-  select trim(v ->> 'name'), v ->> 'slug', coalesce(nullif(v ->> 'icon', ''), 'layers'), i::int
+  insert into public.categories (name, slug, icon, position, blurb, image, fb_name, fb_url)
+  select trim(v ->> 'name'), v ->> 'slug', coalesce(nullif(v ->> 'icon', ''), 'layers'), i::int,
+    trim(case when v ? 'blurb'   then coalesce(v ->> 'blurb', '')   else coalesce(prev -> (v ->> 'slug') ->> 'blurb', '') end),
+    trim(case when v ? 'image'   then coalesce(v ->> 'image', '')   else coalesce(prev -> (v ->> 'slug') ->> 'image', '') end),
+    trim(case when v ? 'fb_name' then coalesce(v ->> 'fb_name', '') else coalesce(prev -> (v ->> 'slug') ->> 'fb_name', '') end),
+    trim(case when v ? 'fb_url'  then coalesce(v ->> 'fb_url', '')  else coalesce(prev -> (v ->> 'slug') ->> 'fb_url', '') end)
   from jsonb_array_elements(coalesce(items, '[]'::jsonb)) with ordinality as u(v, i)
   where char_length(trim(coalesce(v ->> 'name', ''))) > 0;
 end;

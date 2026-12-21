@@ -432,3 +432,11 @@
 .shell .side { height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 .shell .side-foot { position: sticky; bottom: -16px; margin-bottom: -16px; padding-bottom: 16px; background: var(--deep); }
 @media (max-width: 820px) { .shell .side { top: 0; bottom: 0; } }
+
+/* বিভাগের তালিকায় প্রচ্ছদ কার্ডের ফর্ম */
+.shell .cat-card { grid-column: 1 / -1; display: grid; gap: 14px; margin: 6px 0 4px 52px; padding: 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raised); }
+.shell .cat-card .field { margin: 0; }
+.shell .cat-card .actions { display: flex; justify-content: flex-end; gap: 8px; margin: 0; }
+.shell .cat-card [data-noimg] { margin-top: 8px; }
+.shell .cat-act .icon-btn.on { color: var(--accent-ink); border-color: var(--accent); }
+@media (max-width: 760px) { .shell .cat-card { margin-left: 0; } }

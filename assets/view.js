@@ -132,6 +132,24 @@ const View = (() => {
       return `<a class="cat-pill${on ? ' on' : ''}" href="${i ? '/?cat=' + encodeURIComponent(c.slug) : '/'}" data-cat="${esc(c.slug)}"${on ? ' aria-current="true"' : ''}><span class="cat-ic">${icon(c.icon || 'layers', 16)}</span><span>${esc(c.name)}</span></a>`;
     }).join('');
   }
+  // প্রচ্ছদের বিভাগ কার্ড (প্রথম বিজ্ঞাপনের পরে): নিজে থেকে চলা দুটো বাদে সব বিভাগ
+  const fbOk = (u) => /^https:\/\/([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me)(\/[^\s"'<>]*)?$/i.test(u || '');
+  const FB_MARK = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M14 8.5V6.8c0-.8.5-1 1-1h2V2.2h-2.8C11.1 2.2 10 4.5 10 6.6v1.9H7.5V12H10v9.8h4V12h2.8l.4-3.5H14z"/></svg>`;
+  function catTiles(st, ssr) {
+    return catList(st).filter((c) => !isAuto(c)).map((c, i) => {
+      const img = safeImg(c.image);
+      return `<article class="ct">
+        <div class="ct-body">
+          <span class="ct-no num">${bn(String(i + 1).padStart(2, '0'))}</span>
+          <span class="ct-ic">${icon(c.icon || 'layers', 22)}</span>
+          <h3 class="ct-name"><a href="${path.section(c.slug)}">${esc(c.name)}</a></h3>
+          ${c.blurb ? `<p class="ct-blurb">${esc(c.blurb)}</p>` : ''}
+          ${fbOk(c.fb_url) ? `<a class="ct-fb" href="${esc(c.fb_url)}" target="_blank" rel="noopener" aria-label="${esc((c.fb_name || c.name) + ', ফেসবুকে খুলবে')}"><span class="ct-fb-ic">${FB_MARK}</span><span class="ct-fb-t">${esc(c.fb_name || 'ফেসবুক পেজ')}</span></a>` : ''}
+        </div>
+        <div class="ct-media${img ? '' : ' ct-ph'}">${img ? pic(img, { alt: '', sizes: '(max-width: 760px) 40vw, 200px', ssr }) : icon(c.icon || 'layers', 44)}</div>
+      </article>`;
+    }).join('');
+  }
   // আরও কার্ড থাকলে বোতাম। জাভাস্ক্রিপ্ট ছাড়া (আর সার্চ ইঞ্জিনের কাছে) এটা বিভাগের পাতার লিংক
   const moreBtn = (active, total, shown) => (active && !isAuto(active) && total > shown
     ? `<a class="btn cat-more" href="${path.section(active.slug)}" data-more>আরও দেখুন <span class="muted-sm num">(${bn(total - shown)}টি বাকি)</span>${icon('chevron-right', 16)}</a>` : '');
@@ -314,6 +332,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { catList, catBySlug, slugOf, inCat, catOf, liveCats, homeCards, catBar, moreBtn, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
+  return { catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeCards, catBar, moreBtn, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();
