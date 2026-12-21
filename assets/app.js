@@ -697,6 +697,8 @@ const catNames = () => S.categories.map((c) => c.name);
 // নিজে থেকে ভরা বিভাগে (শীর্ষ ফটোকার্ড, সর্বশেষ আপডেট) কার্ড হাতে রাখা যায় না
 const pickCats = () => S.categories.filter((c) => !View.isAuto(c)).map((c) => c.name);
 function catOptions(current) {
+  const cb = current && View.catOf(S, current);
+  if (cb && !View.isAuto(cb)) current = cb.name;
   const names = [...new Set([...pickCats(), ...(current ? [current] : [])])];
   return names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)}${pickCats().includes(n) ? '' : ' (তালিকায় নেই)'}</option>`).join('')
     + (S.canWrite ? `<option value="${NEW_CAT}">+ নতুন বিভাগ যোগ করুন…</option>` : '');
@@ -731,10 +733,11 @@ let iconOpen = -1;
 function vCats() {
   const w = S.canWrite;
   const cats = S.categories;
-  const count = (n) => S.cards.filter((c) => c.category === n).length;
-  const pubCount = (n) => S.cards.filter((c) => c.category === n && c.status === 'published').length;
+  const own = (n) => { const cb = S.categories.find((c) => c.name === n); return (x) => (cb ? View.inCat(cb, x.category) : x.category === n); };
+  const count = (n) => S.cards.filter(own(n)).length;
+  const pubCount = (n) => S.cards.filter((c) => own(n)(c) && c.status === 'published').length;
   // তালিকার বাইরে থাকা পুরোনো বিভাগের কার্ড
-  const orphans = [...new Set(S.cards.map((c) => c.category).filter((n) => n && !catNames().includes(n)))].map((n) => [n, count(n)]);
+  const orphans = [...new Set(S.cards.map((c) => c.category).filter((n) => n && !View.catOf(S, n)))].map((n) => [n, count(n)]);
   view.innerHTML = notices() + `<div class="narrow">
     ${orphans.length ? `<section class="panel cat-orph"><div class="panel-h"><h2>তালিকার বাইরের বিভাগ</h2><span class="muted-sm">এগুলোর কার্ড প্রচ্ছদে শুধু শীর্ষ ফটোকার্ড আর সর্বশেষ আপডেটে আসতে পারে</span></div>
       <ul class="panel-b">${orphans.map(([n, k]) => `<li><span>${esc(n)} <span class="muted-sm num">${bn(k)}টি কার্ড</span></span>

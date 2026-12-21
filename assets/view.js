@@ -5,7 +5,11 @@ const View = (() => {
   // বিভাগ অ্যাডমিন প্যানেল থেকে আসে: [{ name, slug, icon }]
   const catList = (st) => (st && Array.isArray(st.categories) ? st.categories : CATEGORIES);
   const catBySlug = (st, slug) => catList(st).find((c) => c.slug === slug) || null;
-  const slugOf = (st, name) => (catList(st).find((c) => c.name === name) || {}).slug;
+  // পুরোনো নামের কার্ডও নতুন বিভাগে পড়ে: "জাতীয়" মানে "শীর্ষ জাতীয় খবর", "আন্তর্জাতিক" মানে "শীর্ষ আন্তর্জাতিক"
+  const ALIASES = { national: ['জাতীয়'], international: ['আন্তর্জাতিক'] };
+  const inCat = (c, name) => !!c && (name === c.name || (ALIASES[c.slug] || []).includes(name));
+  const catOf = (st, name) => catList(st).find((c) => c.name === name) || catList(st).find((c) => inCat(c, name)) || null;
+  const slugOf = (st, name) => (catOf(st, name) || {}).slug;
   const byDate = (a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id);
   const published = (cards) => cards.filter((c) => c.status === 'published').sort(byDate);
   const frameOf = (c) => (FRAMES[c.frame] || FRAMES.crimson).color;
@@ -111,7 +115,7 @@ const View = (() => {
   };
   const AUTO_NOTE = { 'top-photocards': 'সবচেয়ে বেশি পড়া ৮টি, নিজে থেকে', 'latest-updates': 'সবচেয়ে নতুন ৮টি, নিজে থেকে' };
   const isAuto = (c) => !!(c && AUTO[c.slug]);
-  const catCards = (c, pub) => (AUTO[c.slug] ? AUTO[c.slug](pub) : pub.filter((x) => x.category === c.name));
+  const catCards = (c, pub) => (AUTO[c.slug] ? AUTO[c.slug](pub) : pub.filter((x) => inCat(c, x.category)));
   // প্রচ্ছদে প্রথমে ৮টি, "আরও দেখুন" চাপলে ৪টি করে
   const PAGE = 8, STEP = 4;
   // প্রচ্ছদের বিভাগ বোতাম: শুধু যে বিভাগে অন্তত একটা প্রকাশিত কার্ড আছে
@@ -240,7 +244,7 @@ const View = (() => {
       ? { id, cat: l.category, title: l.title, by: l.author, when: 'আপডেট ' + l.updated, img: safeImg(l.image), body: l.body, lede: l.summary, date: null }
       : { id, cat: card.category, title: card.headline, by: card.tagline, when: bnDate(card.date), img: safeImg(card.image), body: card.body, lede: '', date: card.date, updated: card.updated_at, card };
     const pub = published(st.cards);
-    const related = pub.filter((c) => c.id !== id && (isLead || c.category === d.cat)).slice(0, 4);
+    const related = pub.filter((c) => c.id !== id && (isLead || c.category === d.cat || inCat(catOf(st, d.cat), c.category))).slice(0, 4);
     d.related = related;
     d.more = related.length ? related : pub.filter((c) => c.id !== id).slice(0, 4);
     d.slug = slugOf(st, d.cat);
@@ -312,6 +316,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { catList, catBySlug, slugOf, liveCats, homeCards, catBar, moreBtn, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
+  return { catList, catBySlug, slugOf, inCat, catOf, liveCats, homeCards, catBar, moreBtn, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();
