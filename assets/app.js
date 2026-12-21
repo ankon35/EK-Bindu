@@ -449,7 +449,30 @@ const view = $('#view');
 const TITLES = {
   'admin': 'ড্যাশবোর্ড', 'admin-new': 'নতুন ফটোকার্ড', 'admin-edit': 'ফটোকার্ড সম্পাদনা', 'admin-cards': 'সব ফটোকার্ড',
   'admin-ticker': 'ব্রেকিং টিকার', 'admin-cats': 'বিভাগ', 'admin-lead': 'প্রধান সংবাদ', 'admin-video': 'ভিডিও', 'admin-site': 'সাইট সেটিং', 'admin-stats': 'অ্যানালিটিক্স',
+  'admin-account': 'আমার অ্যাকাউন্ট', 'admin-members': 'মেম্বার', 'admin-team': 'মেম্বারদের পোস্ট',
 };
+// কোন পাতায় কোন অনুমতি লাগে। সুপার অ্যাডমিনের সব আছে
+const PERMS = [
+  ['cards', 'ফটোকার্ড আপলোড', 'নিজের ফটোকার্ড বানানো, বদলানো, মোছা'],
+  ['cards_all', 'সবার ফটোকার্ড', 'অন্য মেম্বারের ফটোকার্ডও বদলানো ও মোছা'],
+  ['analytics', 'অ্যানালিটিক্স', 'সাইটের ভিজিটর আর পড়ার হিসাব'],
+  ['categories', 'বিভাগ', 'বিভাগ যোগ করা, নাম বদলানো, সাজানো'],
+  ['ticker', 'ব্রেকিং টিকার', 'টিকারের শিরোনাম বদলানো'],
+  ['lead', 'প্রধান সংবাদ', 'প্রধান সংবাদ বদলানো'],
+  ['video', 'ভিডিও', 'ভিডিও যোগ করা ও সরানো'],
+  ['site', 'সাইট সেটিং', 'নাম, লোগো, বিজ্ঞাপন, লিংক'],
+];
+const PERM_NAME = Object.fromEntries(PERMS.map(([k, l]) => [k, l]));
+const VIEW_NEED = { 'admin-new': 'cards', 'admin-edit': 'cards', 'admin-cards': 'cards', 'admin-cats': 'categories', 'admin-ticker': 'ticker',
+  'admin-lead': 'lead', 'admin-video': 'video', 'admin-site': 'site', 'admin-stats': 'analytics', 'admin-members': 'super', 'admin-team': 'super' };
+const sbMode = () => S.mode === 'supabase';
+const isSuper = () => !sbMode() || !!(S.me && S.me.role === 'super' && S.canWrite);
+// sbMode ছাড়া (ডেমো) আগের মতো: লেখার অনুমতি থাকলে সব
+const can = (p) => (!sbMode() ? S.canWrite : !!(S.canWrite && S.me && (S.me.role === 'super' || S.me.perms.includes(p) || (p === 'cards' && S.me.perms.includes('cards_all')))));
+const canCard = (c) => (!sbMode() ? S.canWrite : can('cards_all') || (can('cards') && (!c || c.created_by === S.me?.id)));
+const allowed = (v) => { const n = VIEW_NEED[v]; return !sbMode() || !n || (n === 'super' ? isSuper() : can(n)); };
+// সব ফটোকার্ড না দেখতে পারলে তালিকায় শুধু নিজেরগুলো
+const myCards = () => (can('cards_all') ? S.cards : S.cards.filter((c) => c.created_by === S.me?.id));
 let editingId = null;
 let editorOpen = false;
 
@@ -519,7 +542,7 @@ function setThumb(root, src) {
 
 function notices() {
   if (S.mode === 'error') return `<div class="notice">${icon('x', 16)}${esc(S.error || 'ডেটা আনা যায়নি')}</div>`;
-  if (S.mode === 'supabase' && S.user && !S.canWrite) return `<div class="notice">${icon('eye', 16)}${esc(S.user.email)} অ্যাকাউন্টে অ্যাডমিন অনুমতি নেই। Supabase এ admins টেবিলে যোগ করুন<button class="btn btn-sm" data-logout>লগআউট</button></div>`;
+  if (S.mode === 'supabase' && S.user && !S.canWrite) return `<div class="notice">${icon('eye', 16)}${esc(S.user.email)} অ্যাকাউন্টটি বন্ধ বা মেম্বার তালিকায় নেই। সুপার অ্যাডমিনের সাথে যোগাযোগ করুন<button class="btn btn-sm" data-logout>লগআউট</button></div>`;
   if (S.mode === 'local') return `<div class="notice">${icon('eye', 16)}ডেমো মোড: পরিবর্তন শুধু এই ব্রাউজারে সেভ থাকে, অন্যরা দেখবে না</div>`;
   if (S.empty && S.canWrite) return `<div class="notice">${icon('file-text', 16)}ডেটাবেস খালি<button class="btn btn-sm btn-primary" id="loadDemo">ডেমো কনটেন্ট লোড করুন</button></div>`;
   if (!S.canWrite) return `<div class="notice">${icon('eye', 16)}আপনার শুধু দেখার অনুমতি আছে। পাবলিশ করতে মালিকের কাছ থেকে Editor অনুমতি নিন</div>`;
@@ -560,7 +583,6 @@ function vDashboard() {
 
 function cardTable(list) {
   if (!list.length) return `<div class="panel-b muted-sm">এখনো কোনো ফটোকার্ড নেই</div>`;
-  const w = S.canWrite;
   return `<div class="tbl-scroll"><table class="tbl tbl-cards"><thead><tr><th></th><th>শিরোনাম</th><th class="hide-sm">বিভাগ</th><th class="hide-sm">তারিখ</th><th class="hide-sm">পড়া</th><th>অবস্থা</th><th></th></tr></thead><tbody>
     ${list.map((c) => `<tr data-id="${esc(c.id)}">
       <td class="c-th"><canvas class="thumb" data-card="${esc(c.id)}"></canvas></td>
@@ -569,7 +591,7 @@ function cardTable(list) {
       <td class="hide-sm muted-sm num c-date">${bnDate(c.date)}</td>
       <td class="hide-sm muted-sm num c-date">${bnCount(c.views || 0)}</td>
       <td class="c-st"><span class="status ${c.status === 'published' ? 'pub' : 'draft'}">${c.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}</span>${c.trending ? '<span class="hot-tag">আলোচিত</span>' : ''}</td>
-      <td class="c-act"><div class="row-act">${w ? `
+      <td class="c-act"><div class="row-act">${canCard(c) ? `
         <button class="btn btn-ghost btn-sm" data-toggle>${c.status === 'published' ? 'সরিয়ে নিন' : 'পাবলিশ'}</button>
         <a class="btn btn-ghost btn-sm icon-btn" href="#admin-edit" data-edit="${esc(c.id)}" aria-label="সম্পাদনা">${icon('pencil', 16)}</a>
         <button class="btn btn-ghost btn-sm icon-btn" data-del aria-label="মুছুন">${icon('trash-2', 16)}</button>` : ''}
@@ -596,7 +618,7 @@ function bindTable() {
 }
 
 function vCards() {
-  const list = [...S.cards].sort((a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id));
+  const list = [...myCards()].sort((a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id));
   view.innerHTML = notices() + `<section class="panel">
     <div class="panel-h"><h2>${bn(list.length)}টি ফটোকার্ড</h2>${S.canWrite ? `<a class="btn btn-sm btn-primary" href="#admin-new">${icon('plus', 16)}নতুন</a>` : ''}</div>
     ${cardTable(list)}</section>`;
@@ -610,6 +632,7 @@ function vEditor(id) {
     headline: '', tagline: '', body: '', image: '', date: todayISO(), shares: 0,
   };
   editorOpen = true;
+  const w = canCard(existing);
   const imgVal = safeImg(card.image);
   view.innerHTML = notices() + `
   <div class="editor">
@@ -654,11 +677,11 @@ function vEditor(id) {
         <span><span class="switch-t">আলোচিত সংবাদ</span><br><span class="switch-s">প্রচ্ছদের “আলোচিত সংবাদ” তালিকায় আগে বসবে। বন্ধ থাকলেও বেশি পড়া হলে তালিকায় আসতে পারে</span></span>
         <span class="tog"><input type="checkbox" name="trending" ${card.trending ? 'checked' : ''}><span></span></span>
       </label>
-      <label class="sub-opt" id="tickerOpt" ${card.breaking ? '' : 'hidden'}><input type="checkbox" name="toTicker" ${existing ? '' : 'checked'}>পাবলিশ করলে শিরোনামটি টিকারেও যোগ হবে</label>
+      <label class="sub-opt" id="tickerOpt" ${card.breaking && can('ticker') ? '' : 'hidden'}><input type="checkbox" name="toTicker" ${existing ? '' : 'checked'}>পাবলিশ করলে শিরোনামটি টিকারেও যোগ হবে</label>
       <div class="actions">
-        ${S.canWrite ? `<button type="button" class="btn" id="saveDraft">খসড়া সেভ</button>` : ''}
+        ${w ? `<button type="button" class="btn" id="saveDraft">খসড়া সেভ</button>` : ''}
         ${Live.canDownload() ? `<button type="button" class="btn btn-ghost" id="dl">${icon('download', 16)}PNG</button>` : ''}
-        ${S.canWrite ? `<button type="submit" class="btn btn-accent">${icon('zap', 16)}${existing && existing.status === 'published' ? 'আপডেট করুন' : 'পাবলিশ করুন'}</button>` : ''}
+        ${w ? `<button type="submit" class="btn btn-accent">${icon('zap', 16)}${existing && existing.status === 'published' ? 'আপডেট করুন' : 'পাবলিশ করুন'}</button>` : ''}
       </div>
     </form>
     <aside class="preview">
@@ -683,7 +706,7 @@ function vEditor(id) {
     card.frame = f.frame.value;
     card.breaking = f.breaking.checked;
     card.trending = f.trending.checked;
-    $('#tickerOpt').hidden = !card.breaking;
+    $('#tickerOpt').hidden = !(card.breaking && can('ticker'));
     count(); redraw();
   };
   form.onchange = form.oninput;
@@ -693,7 +716,7 @@ function vEditor(id) {
     if (!card.headline) { form.elements.headline.focus(); toast('শিরোনাম লিখুন'); return false; }
     card.status = status;
     const ok = await Live.saveCard({ ...card });
-    if (ok && status === 'published' && card.breaking && form.elements.toTicker.checked && !S.ticker.includes(card.headline)) {
+    if (ok && status === 'published' && card.breaking && can('ticker') && form.elements.toTicker.checked && !S.ticker.includes(card.headline)) {
       await Live.saveSite({ ticker: [card.headline, ...S.ticker] });
     }
     return ok;
@@ -704,7 +727,7 @@ function vEditor(id) {
   if (dl) dl.onclick = () => Live.download(pv, 'photocard-' + card.id);
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (!S.canWrite) return;
+    if (!w) return;
     if (await commit('published')) { toast('সাইটে প্রকাশিত হয়েছে', true); editorOpen = false; location.hash = '#admin-cards'; }
   };
   count(); redraw(); bindNotices();
@@ -750,7 +773,7 @@ function catOptions(current) {
   if (cb && !View.isAuto(cb)) current = cb.name;
   const names = [...new Set([...pickCats(), ...(current ? [current] : [])])];
   return names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)}${pickCats().includes(n) ? '' : ' (তালিকায় নেই)'}</option>`).join('')
-    + (S.canWrite ? `<option value="${NEW_CAT}">+ নতুন বিভাগ যোগ করুন…</option>` : '');
+    + (can('categories') ? `<option value="${NEW_CAT}">+ নতুন বিভাগ যোগ করুন…</option>` : '');
 }
 // লিংকের জন্য ইংরেজি অংশ: বাংলা নাম থেকে বানানো যায় না, তাই ক্রমিক নম্বর (অ্যাডমিন বদলাতে পারেন)
 function freeSlug(list) {
@@ -986,10 +1009,9 @@ function vSite() {
       ${S.mode === 'supabase' ? '<span></span>' : `<button type="button" class="btn btn-ghost" id="reset">${icon('rotate-ccw', 16)}ডেমো কনটেন্টে ফিরুন</button>`}
       <button class="btn btn-accent">সেভ করুন</button>
     </div>` : ''}
-  </form>${S.mode === 'supabase' && w ? pwPanel() : ''}</div>`;
+  </form></div>`;
   bindNotices();
   if (!w) return;
-  bindPwPanel();
   let logo = View.logoSrc(s);
   const ls = $('#logoSet'), lt = $('.drop-t', ls), lin = $('input[type=file]', ls), ld = $('.drop', ls);
   const setLogo = (u) => { logo = u; $('#logoPrev').src = u || '/img/logo-mark.webp'; $('#logoReset').hidden = !u; };
@@ -1233,8 +1255,8 @@ function pwPanel() {
     <input class="input" type="password" id="${id}" name="${id}" autocomplete="${ac}" required>
     <button type="button" class="pw-eye" aria-label="পাসওয়ার্ড দেখুন" data-eye="${id}">${icon('eye', 16)}</button></div></div>`;
   return `<form class="panel form panel-b" id="pf">
-    <div class="pf-head"><h2 class="panel-t">অ্যাডমিন পাসওয়ার্ড</h2><p class="muted-sm">বদলানোর পর নতুন পাসওয়ার্ড দিয়ে ঢুকতে হবে</p></div>
-    <input type="text" name="username" value="admin" autocomplete="username" hidden>
+    <div class="pf-head"><h2 class="panel-t">পাসওয়ার্ড বদলান</h2><p class="muted-sm">পরের বার নতুন পাসওয়ার্ড দিয়ে ঢুকতে হবে</p></div>
+    <input type="text" name="username" value="${esc(S.me?.email || '')}" autocomplete="username" hidden>
     ${f('pw0', 'এখনকার পাসওয়ার্ড', 'current-password')}
     <div class="row2">${f('pw1', 'নতুন পাসওয়ার্ড <span class="hint">কমপক্ষে ৫ অক্ষর</span>', 'new-password')}${f('pw2', 'আবার লিখুন', 'new-password')}</div>
     <p class="login-err" id="perr" role="alert" hidden></p>
@@ -1262,6 +1284,252 @@ function bindPwPanel() {
   };
 }
 
+/* ================= মেম্বার ================= */
+const roleName = (m) => (m && m.role === 'super' ? 'সুপার অ্যাডমিন' : 'মেম্বার');
+const memberLabel = (m) => (m ? m.name || m.email : '');
+const initial = (m) => (memberLabel(m) || '?').trim().charAt(0).toUpperCase();
+const fmtWhen = (iso) => { if (!iso) return ''; const [d, t] = String(iso).replace(' ', 'T').split('T'); return dayLabel(d) + (t ? ' · ' + bn(t.slice(0, 5)) : ''); };
+const dhakaWhen = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : fmtWhen(dhakaDay(d) + 'T' + d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' })); };
+const permChips = (m) => (m.role === 'super' ? `<span class="pchip all">সব অনুমতি</span>`
+  : (m.perms || []).length ? m.perms.map((k) => `<span class="pchip">${esc(PERM_NAME[k] || k)}</span>`).join('') : '<span class="muted-sm">কোনো অনুমতি নেই</span>');
+const permBoxes = (name, on) => `<div class="perm-grid">${PERMS.map(([k, l, d]) => `
+  <label class="perm"><input type="checkbox" name="${name}" value="${k}"${on.includes(k) ? ' checked' : ''}><span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div>`;
+const pwField = (id, label, ac, extra = '') => `<div class="field"><label for="${id}">${label}</label><div class="pw">
+  <input class="input" type="password" id="${id}" name="${id}" autocomplete="${ac}" ${extra}>
+  <button type="button" class="pw-eye" aria-label="পাসওয়ার্ড দেখুন" data-eye="${id}">${icon('eye', 16)}</button></div></div>`;
+
+function vAccount() {
+  editorOpen = true;
+  const m = S.me || {};
+  view.innerHTML = notices() + `<div class="narrow">
+    <section class="panel panel-b acc">
+      <span class="acc-av" aria-hidden="true">${esc(initial(m))}</span>
+      <div class="acc-main"><h2 class="panel-t">${esc(m.name || m.email || 'অ্যাকাউন্ট')}</h2>
+        <p class="muted-sm">${esc(m.email || '')} · ${roleName(m)}</p>
+        <div class="pchips">${permChips(m)}</div></div>
+    </section>
+    ${sbMode() ? pwPanel() : '<p class="panel panel-b muted-sm">ডেমো মোডে পাসওয়ার্ড নেই</p>'}</div>`;
+  bindNotices(); bindPwPanel();
+}
+
+// ---------- পোস্টের হিসাব: মেম্বারের ড্যাশবোর্ড আর সুপার অ্যাডমিনের "মেম্বারদের পোস্ট" ----------
+let postRange = null, postUser = '', postSeq = 0, memberCache = null;
+const lastMonths = () => { const t = dhakaDay(); let [y, m] = t.split('-').map(Number); const out = []; for (let i = 0; i < 12; i++) { out.push(`${y}-${String(m).padStart(2, '0')}`); m--; if (!m) { m = 12; y--; } } return out; };
+const monthEnd = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
+
+function vPosts(team) {
+  editorOpen = true;
+  if (!postRange) { const [from, to] = presetRange('30'); postRange = { from, to, preset: '30', month: '' }; }
+  const today = dhakaDay(), r = postRange;
+  const users = memberCache || [];
+  view.innerHTML = notices() + `<div class="an">
+    ${team ? '' : `<div class="hello"><h2>${esc(S.me?.name ? 'স্বাগতম, ' + S.me.name : 'আমার পোস্ট')}</h2>
+      ${can('cards') ? `<a class="btn btn-accent btn-sm" href="#admin-new">${icon('plus', 16)}নতুন ফটোকার্ড</a>` : ''}</div>`}
+    <div class="panel an-filters">
+      <div class="chips" role="group" aria-label="সময় বাছুন">${PRESETS.map(([k, l]) => `<button type="button" class="chip${r.preset === k ? ' on' : ''}" data-p="${k}" aria-pressed="${r.preset === k}">${l}</button>`).join('')}</div>
+      <div class="an-dates">
+        ${team ? `<label class="an-date"><span>মেম্বার</span><select class="input select" id="psUser"><option value="">সব মেম্বার</option>${users.map((m) => `<option value="${esc(m.id)}"${postUser === m.id ? ' selected' : ''}>${esc(memberLabel(m))}</option>`).join('')}</select></label>` : ''}
+        <label class="an-date"><span>মাস</span><select class="input select" id="psMonth"><option value="">বাছুন</option>${lastMonths().map((m) => `<option value="${m}"${r.month === m ? ' selected' : ''}>${monLabel(m)}</option>`).join('')}</select></label>
+        <label class="an-date"><span>থেকে</span><input class="input" type="date" id="psFrom" value="${r.from}" max="${today}"></label>
+        <label class="an-date"><span>পর্যন্ত</span><input class="input" type="date" id="psTo" value="${r.to}" max="${today}"></label>
+      </div>
+    </div>
+    <div id="psBody"><div class="panel panel-b gate-wait" role="status"><span class="spin" aria-hidden="true"></span>হিসাব আনা হচ্ছে…</div></div>
+  </div>`;
+  bindNotices();
+  const again = () => vPosts(team);
+  view.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { const [from, to] = presetRange(b.dataset.p); postRange = { from, to, preset: b.dataset.p, month: '' }; again(); }));
+  $('#psMonth').onchange = (e) => {
+    const m = e.target.value; if (!m) return;
+    const end = monthEnd(m);
+    postRange = { from: m + '-01', to: end > today ? today : end, preset: null, month: m }; again();
+  };
+  const onDate = () => {
+    let from = $('#psFrom').value, to = $('#psTo').value;
+    if (!from || !to) return;
+    if (from > to) [from, to] = [to, from];
+    if (to > today) to = today;
+    if (from < addDays(to, -366)) from = addDays(to, -366);
+    postRange = { from, to, preset: null, month: '' }; again();
+  };
+  $('#psFrom').onchange = onDate; $('#psTo').onchange = onDate;
+  const us = $('#psUser');
+  if (us) us.onchange = () => { postUser = us.value; again(); };
+  loadPosts(team, r);
+}
+
+async function loadPosts(team, r) {
+  const seq = ++postSeq;
+  const [res, list] = await Promise.all([Live.postStats(r.from, r.to, team ? postUser : null),
+    team && !memberCache ? Live.members.list() : Promise.resolve(null)]);
+  if (list && list.data) { memberCache = list.data; if (seq === postSeq && $('#psUser')) { vPosts(team); return; } }
+  const box = $('#psBody');
+  if (seq !== postSeq || !box) return;
+  if (res.error) { box.innerHTML = `<div class="panel panel-b muted-sm">${esc(res.error)}</div>`; return; }
+  box.innerHTML = postsHTML(res.data, r, team);
+  bindTips(box);
+  box.querySelectorAll('[data-pick]').forEach((tr) => (tr.onclick = () => { postUser = tr.dataset.pick; vPosts(true); }));
+  box.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', () => { editingId = a.dataset.open; }));
+}
+
+function postsHTML(d, r, team) {
+  const t = d.totals || {}, daily = d.daily || [], monthly = d.monthly || [], posts = d.posts || [], mem = d.members;
+  const one = r.from === r.to;
+  const span = one ? dayLabel(r.from) : `${dayLabel(r.from)} থেকে ${dayLabel(r.to)}`;
+  const who = (id) => (memberCache || []).find((m) => m.id === id) || (mem || []).find((m) => m.id === id);
+  const sel = team && postUser ? who(postUser) : null;
+  const best = daily.reduce((a, b) => (b.posts > a.posts ? b : a), { posts: 0 });
+  const nDays = daily.length || 1;
+  const notes = [];
+  if (!t.posts) notes.push(`${span}: কোনো পোস্ট হয়নি।`);
+  else {
+    notes.push(`${span}: ${team && !sel ? 'সব মেম্বার মিলে' : sel ? memberLabel(sel) : 'আপনি'} ${fmtNum(t.posts)}টি ফটোকার্ড বানিয়েছেন, ${fmtNum(t.published)}টি প্রকাশিত।`);
+    const avg = t.posts / nDays;
+    if (!one && best.posts) notes.push(`সবচেয়ে বেশি পোস্ট ${dayLabel(best.day)}, ${fmtNum(best.posts)}টি। ${bn(nDays)} দিনের মধ্যে ${fmtNum(t.days)} দিন পোস্ট হয়েছে${avg >= 0.1 ? `, দিনে গড়ে ${bn(avg.toFixed(1).replace(/\.0$/, ''))}টি` : ''}।`);
+    if (t.views) notes.push(`এই পোস্টগুলো এখন পর্যন্ত ${fmtNum(t.views)} বার পড়া হয়েছে।`);
+  }
+  return `
+    <div class="stats">
+      <div class="panel stat"><div class="stat-l">পোস্ট</div><div class="stat-v num">${fmtNum(t.posts)}</div><div class="stat-c">${esc(span)}</div></div>
+      <div class="panel stat"><div class="stat-l">প্রকাশিত</div><div class="stat-v num">${fmtNum(t.published)}</div><div class="stat-c">খসড়া ${fmtNum(t.drafts)}টি</div></div>
+      <div class="panel stat"><div class="stat-l">পড়া হয়েছে</div><div class="stat-v num">${fmtNum(t.views)}</div><div class="stat-c">এই সময়ের পোস্টগুলো</div></div>
+      <div class="panel stat"><div class="stat-l">সব মিলিয়ে</div><div class="stat-v num">${fmtNum(d.all_time)}</div><div class="stat-c">${team && !sel ? 'সাইটের মোট ফটোকার্ড' : 'শুরু থেকে মোট পোস্ট'}</div></div>
+    </div>
+    <section class="panel an-sum"><div class="panel-h"><h2>সারসংক্ষেপ</h2><span class="muted-sm">${esc(sel ? memberLabel(sel) : span)}</span></div>
+      <ul class="panel-b">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>
+    <div class="an-grid">
+      ${one ? '' : `<section class="panel"><div class="panel-h"><h2>দিন অনুযায়ী পোস্ট</h2><span class="muted-sm">${esc(span)}</span></div><div class="panel-b">
+        ${barChart(daily, { label: (x) => dayLabel(x.day), value: (x) => x.posts, every: Math.ceil(daily.length / (matchMedia('(max-width: 820px)').matches ? 4 : 8)), caption: ['দিন', 'পোস্ট'],
+          tip: (x) => `${dayLabel(x.day)}: ${fmtNum(x.posts)}টি পোস্ট` })}</div></section>`}
+      <section class="panel"><div class="panel-h"><h2>মাস অনুযায়ী পোস্ট</h2><span class="muted-sm">শেষ ১২ মাস</span></div><div class="panel-b">
+        ${barChart(monthly, { label: (x) => monLabel(x.month), value: (x) => x.posts, every: 2, caption: ['মাস', 'পোস্ট'],
+          tip: (x) => `${monLabel(x.month)}: ${fmtNum(x.posts)}টি পোস্ট` })}</div></section>
+    </div>
+    ${mem ? `<section class="panel"><div class="panel-h"><h2>মেম্বার অনুযায়ী</h2><span class="muted-sm">সারিতে চাপলে সেই মেম্বারের হিসাব</span></div>
+      <div class="tbl-scroll"><table class="tbl mem-tbl"><thead><tr><th>মেম্বার</th><th>পোস্ট</th><th class="hide-sm">প্রকাশিত</th><th class="hide-sm">যত দিন</th><th class="hide-sm">পড়া</th><th>শেষ পোস্ট</th></tr></thead><tbody>
+      ${mem.map((m) => `<tr data-pick="${esc(m.id)}" tabindex="0"><td><div class="mem-who"><span class="mem-av">${esc(initial(m))}</span><span><b>${esc(memberLabel(m))}</b><small>${m.name ? esc(m.email) : roleName(m)}${m.active ? '' : ' · বন্ধ'}</small></span></div></td>
+        <td class="num">${fmtNum(m.posts)}</td><td class="num hide-sm">${fmtNum(m.published)}</td><td class="num hide-sm">${fmtNum(m.days)}</td><td class="num hide-sm">${fmtNum(m.views)}</td>
+        <td class="muted-sm num">${m.last_post ? fmtWhen(m.last_post) : '—'}</td></tr>`).join('')}
+      ${d.others ? `<tr><td><span class="muted-sm">মুছে ফেলা মেম্বার বা অজানা</span></td><td class="num">${fmtNum(d.others)}</td><td class="hide-sm"></td><td class="hide-sm"></td><td class="hide-sm"></td><td></td></tr>` : ''}
+      </tbody></table></div></section>` : ''}
+    <section class="panel"><div class="panel-h"><h2>পোস্টের তালিকা</h2><span class="muted-sm">${posts.length >= 100 ? 'শেষ ১০০টি' : `${fmtNum(posts.length)}টি`}, নতুন আগে</span></div>
+      ${posts.length ? `<div class="tbl-scroll"><table class="tbl post-tbl"><thead><tr><th>কখন</th><th>শিরোনাম</th>${team && !postUser ? '<th class="hide-sm">মেম্বার</th>' : ''}<th class="hide-sm">বিভাগ</th><th class="hide-sm">পড়া</th><th>অবস্থা</th></tr></thead><tbody>
+      ${posts.map((x) => `<tr><td class="muted-sm num nowrap">${fmtWhen(x.at)}</td>
+        <td><a class="h" href="#admin-edit" data-open="${esc(x.id)}">${esc(x.headline)}</a></td>
+        ${team && !postUser ? `<td class="hide-sm muted-sm">${esc(memberLabel(who(x.by)) || 'অজানা')}</td>` : ''}
+        <td class="hide-sm"><span class="cat">${esc(x.category)}</span></td><td class="num hide-sm">${fmtNum(x.views)}</td>
+        <td><span class="status ${x.status === 'published' ? 'pub' : 'draft'}">${x.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}</span></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="panel-b muted-sm">এই সময়ে কোনো পোস্ট নেই</p>'}
+    </section>
+    <p class="muted-sm an-note">দিন ধরা হয় ফটোকার্ড প্রথম সেভ করার সময় থেকে, বাংলাদেশ সময়ে। খসড়াও পোস্ট হিসেবে গোনা হয়।</p>`;
+}
+
+// ---------- মেম্বার যোগ ও বদল (শুধু সুপার অ্যাডমিন) ----------
+async function vMembers() {
+  editorOpen = true;
+  view.innerHTML = notices() + `<div class="mem-page">
+    <form class="panel panel-b form" id="mAdd" autocomplete="off">
+      <div class="pf-head"><h2 class="panel-t">${icon('user-plus', 18)}নতুন মেম্বার</h2><p class="muted-sm">ইমেইল আর পাসওয়ার্ড আপনি বসিয়ে দিন, মেম্বারকে জানিয়ে দিন। পরে মেম্বার নিজে পাসওয়ার্ড বদলাতে পারবেন।</p></div>
+      <div class="row2">
+        <div class="field"><label for="maName">নাম</label><input class="input" id="maName" name="name" maxlength="80" placeholder="যেমন রাকিব হাসান"></div>
+        <div class="field"><label for="maEmail">ইমেইল</label><input class="input" type="email" id="maEmail" name="email" required autocomplete="off" spellcheck="false"></div>
+      </div>
+      ${pwField('maPw', 'পাসওয়ার্ড <span class="hint">কমপক্ষে ৫ অক্ষর</span>', 'new-password', 'required minlength="5"')}
+      <fieldset class="perm-set"><legend>কী কী করতে পারবেন</legend>${permBoxes('perm', ['cards'])}</fieldset>
+      <p class="login-err" id="maErr" role="alert" hidden></p>
+      <div class="actions"><span></span><button class="btn btn-accent">${icon('user-plus', 16)}মেম্বার যোগ করুন</button></div>
+    </form>
+    <section class="panel"><div class="panel-h"><h2>সব মেম্বার</h2><a class="btn btn-sm" href="#admin-team">${icon('chart-column', 16)}পোস্টের হিসাব</a></div>
+      <div id="mList"><div class="panel-b gate-wait" role="status"><span class="spin" aria-hidden="true"></span>আনা হচ্ছে…</div></div></section>
+  </div>`;
+  bindNotices();
+  const f = $('#mAdd');
+  bindEyes(f);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('#maErr'), btn = $('.btn-accent', f), el = f.elements;
+    const fail = (m) => { err.textContent = m; err.hidden = false; };
+    err.hidden = true;
+    const email = el.email.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('ইমেইল ঠিক নেই');
+    if (el.maPw.value.length < 5) return fail('পাসওয়ার্ড কমপক্ষে ৫ অক্ষরের হতে হবে');
+    const perms = [...f.querySelectorAll('input[name=perm]:checked')].map((x) => x.value);
+    btn.disabled = true;
+    const res = await Live.members.create({ email, password: el.maPw.value, name: el.name.value.trim(), perms });
+    btn.disabled = false;
+    if (res.error) return fail(res.error);
+    toast(`${el.name.value.trim() || email} যোগ হয়েছেন`);
+    f.reset(); f.querySelector('input[value=cards]').checked = true;
+    memberCache = null; loadMembers();
+  };
+  loadMembers();
+}
+
+async function loadMembers() {
+  const res = await Live.members.list();
+  const box = $('#mList');
+  if (!box) return;
+  if (res.error) { box.innerHTML = `<p class="panel-b muted-sm">${esc(res.error)}</p>`; return; }
+  const list = memberCache = res.data || [];
+  box.innerHTML = `<ul class="mem-list">${list.map((m) => `<li class="mem${m.active ? '' : ' off'}" data-id="${esc(m.id)}">
+    <div class="mem-row">
+      <div class="mem-who"><span class="mem-av">${esc(initial(m))}</span><span><b>${esc(memberLabel(m))}</b><small>${m.name ? esc(m.email) + ' · ' : ''}${roleName(m)}${m.active ? '' : ' · <span class="off-tag">বন্ধ</span>'}</small></span></div>
+      <div class="mem-meta muted-sm"><span><b class="num">${fmtNum(m.posts)}</b> পোস্ট</span><span>শেষ লগইন ${m.last_sign_in ? dhakaWhen(m.last_sign_in) : 'হয়নি'}</span></div>
+      ${m.role === 'super' ? '' : `<div class="mem-act">
+        <button type="button" class="btn btn-ghost btn-sm" data-edit-m>${icon('pencil', 16)}<span class="hide-sm">সম্পাদনা</span></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-pw-m>${icon('key-round', 16)}<span class="hide-sm">পাসওয়ার্ড</span></button>
+        <button type="button" class="btn btn-ghost btn-sm icon-btn" data-del-m aria-label="মুছুন">${icon('trash-2', 16)}</button></div>`}
+    </div>
+    <div class="pchips">${permChips(m)}</div>
+    <div class="mem-form" hidden></div>
+  </li>`).join('')}</ul>`;
+  box.querySelectorAll('li.mem').forEach((li) => {
+    const m = list.find((x) => x.id === li.dataset.id), slot = $('.mem-form', li);
+    const open = (html, bind) => { const same = !slot.hidden && slot.dataset.k === html.slice(0, 40); slot.hidden = same; slot.dataset.k = html.slice(0, 40); if (same) return; slot.innerHTML = html; bind(); };
+    const ed = $('[data-edit-m]', li), pw = $('[data-pw-m]', li), del = $('[data-del-m]', li);
+    if (ed) ed.onclick = () => open(`<form class="form" data-f="edit">
+        <div class="field"><label for="en-${m.id}">নাম</label><input class="input" id="en-${m.id}" name="name" maxlength="80" value="${esc(m.name)}"></div>
+        <fieldset class="perm-set"><legend>অনুমতি</legend>${permBoxes('perm', m.perms || [])}</fieldset>
+        <label class="perm perm-active"><input type="checkbox" name="active"${m.active ? ' checked' : ''}><span><b>অ্যাকাউন্ট চালু</b><small>বন্ধ করলে আর প্যানেলে ঢুকতে পারবেন না, পোস্টগুলো সাইটে থাকবে</small></span></label>
+        <div class="actions"><button type="button" class="btn btn-ghost" data-cancel>বাতিল</button><button class="btn btn-accent">সেভ করুন</button></div></form>`, () => {
+      const f = $('form', slot);
+      $('[data-cancel]', f).onclick = () => (slot.hidden = true);
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const perms = [...f.querySelectorAll('input[name=perm]:checked')].map((x) => x.value);
+        $('.btn-accent', f).disabled = true;
+        const res = await Live.members.update(m.id, { name: f.elements.name.value.trim(), perms, active: f.elements.active.checked });
+        if (res.error) { toast(res.error); $('.btn-accent', f).disabled = false; return; }
+        toast('সেভ হয়েছে'); loadMembers();
+      };
+    });
+    if (pw) pw.onclick = () => open(`<form class="form" data-f="pw" autocomplete="off">
+        <input type="text" value="${esc(m.email)}" autocomplete="username" hidden>
+        ${pwField('np-' + m.id, `${esc(memberLabel(m))} এর নতুন পাসওয়ার্ড <span class="hint">কমপক্ষে ৫ অক্ষর</span>`, 'new-password', 'required minlength="5"')}
+        <div class="actions"><button type="button" class="btn btn-ghost" data-cancel>বাতিল</button><button class="btn btn-accent">পাসওয়ার্ড বসান</button></div></form>`, () => {
+      const f = $('form', slot), inp = $('input[type=password]', f);
+      bindEyes(f); inp.focus();
+      $('[data-cancel]', f).onclick = () => (slot.hidden = true);
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        if (inp.value.length < 5) { toast('পাসওয়ার্ড কমপক্ষে ৫ অক্ষরের হতে হবে'); return; }
+        const res = await Live.members.password(m.id, inp.value);
+        if (res.error) { toast(res.error); return; }
+        toast('নতুন পাসওয়ার্ড বসেছে'); slot.hidden = true;
+      };
+    });
+    if (del) del.onclick = () => confirmClick(del, 'নিশ্চিত?', async () => {
+      const res = await Live.members.remove(m.id);
+      if (res.error) { toast(res.error); return; }
+      toast(`${memberLabel(m)} মুছে ফেলা হয়েছে`); memberCache = null; loadMembers();
+    });
+  });
+}
+
+function vDenied() {
+  view.innerHTML = `<div class="panel panel-b denied">${icon('lock', 20)}<div><h2 class="panel-t">এই পাতার অনুমতি নেই</h2><p class="muted-sm">দরকার হলে সুপার অ্যাডমিনকে অনুমতি দিতে বলুন।</p></div><a class="btn btn-sm" href="#admin">ড্যাশবোর্ডে ফিরুন</a></div>`;
+}
+
 const gateBrand = () => `<a class="gate-brand" href="/" aria-label="সাইটে ফিরুন">${$('.brand-mark').outerHTML}<span class="brand-word">${esc(S.settings.name)}<b>${esc(S.settings.suffix)}</b></span></a>`;
 function vGateWait() {
   view.innerHTML = `<div class="login">${gateBrand()}<div class="panel panel-b gate-wait" role="status"><span class="spin" aria-hidden="true"></span>যাচাই হচ্ছে…</div></div>`;
@@ -1269,8 +1537,8 @@ function vGateWait() {
 function vLogin() {
   editorOpen = true; // লেখার সময় লাইভ আপডেটে ফর্ম মুছে না যায়
   view.innerHTML = `<div class="login">${gateBrand()}<form class="panel panel-b form" id="lg" autocomplete="on">
-    <div class="login-head"><span class="login-ic">${icon('lock', 20)}</span><div><h2 class="login-t">অ্যাডমিন প্যানেল</h2><p class="muted-sm">ঢুকতে পাসওয়ার্ড দিন</p></div></div>
-    <input type="text" name="username" value="admin" autocomplete="username" hidden>
+    <div class="login-head"><span class="login-ic">${icon('lock', 20)}</span><div><h2 class="login-t">অ্যাডমিন প্যানেল</h2><p class="muted-sm">ইমেইল আর পাসওয়ার্ড দিয়ে ঢুকুন</p></div></div>
+    <div class="field"><label for="le">ইমেইল</label><input class="input" type="email" id="le" name="email" autocomplete="username" inputmode="email" spellcheck="false" required></div>
     <div class="field"><label for="lp">পাসওয়ার্ড</label>
       <div class="pw"><input class="input" type="password" id="lp" name="password" autocomplete="current-password" required>
       <button type="button" class="pw-eye" aria-label="পাসওয়ার্ড দেখুন" data-eye="lp">${icon('eye', 16)}</button></div></div>
@@ -1282,13 +1550,36 @@ function vLogin() {
     e.preventDefault();
     const btn = $('.login-btn', f), err = $('#lerr');
     btn.disabled = true; btn.textContent = 'যাচাই হচ্ছে…'; err.hidden = true;
-    const msg = await Live.signIn(f.password.value);
-    if (msg && f.isConnected) { err.textContent = msg; err.hidden = false; btn.disabled = false; btn.textContent = 'ঢুকুন'; f.password.select(); }
+    const msg = await Live.signIn(f.email.value, f.password.value);
+    // লগআউট হলে ফর্ম নতুন করে আঁকা হয়, তাই এখনকার ফর্মেই ভুলটা দেখাই
+    const cur = $('#lg');
+    if (msg && cur) {
+      const ce = $('#lerr', cur), cb = $('.login-btn', cur);
+      ce.textContent = msg; ce.hidden = false; cb.disabled = false; cb.textContent = 'ঢুকুন';
+      if (cur !== f) cur.email.value = f.email.value;
+      cur.password.select();
+    }
+    // আগের জনের খোলা পাতা এই মেম্বারের অনুমতিতে না পড়লে ড্যাশবোর্ড
+    else if (!msg && isAdmin() && !allowed(route())) location.hash = '#admin';
   };
   bindEyes(f);
-  setTimeout(() => $('#lp')?.focus(), 0);
+  setTimeout(() => $('#le')?.focus(), 0);
 }
 
+// সাইডবারে শুধু যে পাতার অনুমতি আছে; নিচে কে লগইন করা
+function sideNav() {
+  document.querySelectorAll('.side-nav a[data-view]').forEach((a) => (a.hidden = !allowed(a.dataset.view)));
+  document.querySelectorAll('.side-nav').forEach((n) => { const lb = n.previousElementSibling; if (lb && lb.classList.contains('side-label')) lb.hidden = ![...n.children].some((a) => !a.hidden); });
+  $('.new-btn').hidden = !allowed('admin-new');
+  $('#navCount').textContent = bn(myCards().length);
+  $('#navCardsT').textContent = !sbMode() || can('cards_all') ? 'সব ফটোকার্ড' : 'আমার ফটোকার্ড';
+  const m = S.me;
+  const sup = sbMode() && S.user;
+  $('#who').textContent = sup ? memberLabel(m) || S.user.email : 'ডেস্ক সম্পাদক';
+  $('#whoAv').textContent = sup ? initial(m || { email: S.user.email }) : 'ডে';
+  $('#whoSub').textContent = sup ? (S.canWrite ? roleName(m) : 'অনুমতি নেই') : S.mode === 'local' ? 'ডেমো মোড' : S.canWrite ? 'এডিটর' : 'শুধু দেখা';
+  $('.brand-role').textContent = sup && m && m.role !== 'super' ? 'মেম্বার' : 'অ্যাডমিন';
+}
 function adminRender(name) {
   applyBrand();
   // লগইন না করা পর্যন্ত, বা লগইন আছে কি না জানার আগে, শুধু লগইনের পর্দা; ড্যাশবোর্ডের কিছুই নয়
@@ -1302,15 +1593,17 @@ function adminRender(name) {
     $('#logout').hidden = true;
     return;
   }
-  const views = { 'admin': vDashboard, 'admin-new': () => vEditor(), 'admin-edit': () => (editingId ? vEditor(editingId) : vCards()),
-    'admin-cards': vCards, 'admin-ticker': vTicker, 'admin-cats': vCats, 'admin-lead': vLead, 'admin-video': vVideo, 'admin-site': vSite, 'admin-stats': vStats };
-  (views[name] || vDashboard)();
+  // সুপার অ্যাডমিনের ড্যাশবোর্ডে পুরো সাইট, মেম্বারের ড্যাশবোর্ডে নিজের পোস্ট
+  const home = isSuper() ? vDashboard : () => vPosts(false);
+  const views = { 'admin': home, 'admin-new': () => vEditor(), 'admin-edit': () => (editingId ? vEditor(editingId) : vCards()),
+    'admin-cards': vCards, 'admin-ticker': vTicker, 'admin-cats': vCats, 'admin-lead': vLead, 'admin-video': vVideo, 'admin-site': vSite, 'admin-stats': vStats,
+    'admin-account': vAccount, 'admin-members': vMembers, 'admin-team': () => vPosts(true) };
+  if (views[name] && !allowed(name)) vDenied(); else (views[name] || home)();
   $('#barTitle').textContent = TITLES[name] || TITLES.admin;
-  $('#navCount').textContent = bn(S.cards.length);
+  sideNav();
   $('#barDate').textContent = bnDate(null, true);
-  $('#whoSub').textContent = S.mode === 'supabase' && S.user ? (S.canWrite ? 'অ্যাডমিন' : S.user.email) : S.mode === 'local' ? 'ডেমো মোড' : S.canWrite ? 'এডিটর' : 'শুধু দেখা';
   $('#logout').hidden = !(S.mode === 'supabase' && S.user);
-  const active = name === 'admin-edit' || name === 'admin-new' ? 'admin-cards' : name;
+  const active = name === 'admin-edit' || name === 'admin-new' ? 'admin-cards' : views[name] ? name : 'admin';
   document.querySelectorAll('.side-nav a[data-view]').forEach((a) => a.classList.toggle('active', a.dataset.view === active));
 }
 
@@ -1376,8 +1669,8 @@ Live.subscribe((st) => {
   if (isAdmin()) {
     // এডিটর খোলা থাকলে লেখা হারাবে না, শুধু সংখ্যা আপডেট
     // এডিটর খোলা থাকলে শুধু অনুমতি বা লোডিং অবস্থা বদলালে নতুন করে আঁকে
-    const perm = S.mode + ':' + S.canWrite + ':' + (S.user ? S.user.email : '');
-    if (editorOpen && perm === lastPerm) { $('#navCount').textContent = bn(S.cards.length); return; }
+    const perm = S.mode + ':' + S.canWrite + ':' + (S.user ? S.user.email : '') + ':' + JSON.stringify(S.me);
+    if (editorOpen && perm === lastPerm) { $('#navCount').textContent = bn(myCards().length); return; }
     lastPerm = perm;
     const y = window.scrollY;
     adminRender(route());

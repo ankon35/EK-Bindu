@@ -222,8 +222,8 @@
 .shell .an-dates { display: flex; flex-wrap: wrap; gap: 10px; }
 .shell .an-date { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 .shell .an-date .input { width: auto; height: 36px; color-scheme: dark; }
-.shell #anBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-.shell #anBody .stats { margin-bottom: 0; }
+.shell #anBody, .shell #psBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.shell #anBody .stats, .shell #psBody .stats { margin-bottom: 0; }
 .shell .an-sum ul { margin: 0; padding: 16px 20px 16px 38px; display: grid; gap: 8px; font-size: 15px; line-height: 1.6; color: var(--text); }
 .shell .an-sum li::marker { color: #e5395c; }
 .shell .an-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
@@ -304,3 +304,62 @@
   .shell .cat-icons { padding-left: 0; }
 }
 .shell .cat-auto { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(216, 30, 68, .12); color: var(--accent-ink); font-size: 12px; }
+
+/* মেম্বার, অনুমতি, পোস্টের হিসাব */
+.shell .side-nav a[hidden], .shell .side-label[hidden], .shell .new-btn[hidden] { display: none; }
+.shell .side-foot .who-wrap { min-width: 0; }
+.shell .side-foot .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell .pchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.shell .pchip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--raised); color: var(--text-2); font-size: 12px; }
+.shell .pchip.all { background: rgba(225, 29, 46, .16); color: var(--text); }
+.shell .perm-set { margin: 4px 0 0; padding: 0; border: 0; display: grid; gap: 10px; }
+.shell .perm-set legend { padding: 0 0 10px; font-size: 14px; font-weight: 600; }
+.shell .perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.shell .perm { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--deep); cursor: pointer; transition: border-color .15s var(--ease); }
+.shell .perm:hover { border-color: var(--line-2); }
+.shell .perm:has(input:checked) { border-color: rgba(238,240,245,.32); }
+.shell .perm input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+.shell .perm b { display: block; font-size: 14px; font-weight: 500; }
+.shell .perm small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.shell .perm-active { margin-top: 4px; }
+.shell .pf-head .panel-t:has(.i) { display: flex; align-items: center; gap: 8px; }
+.shell .mem-page { display: grid; gap: 24px; max-width: 980px; }
+.shell .mem-list { list-style: none; margin: 0; padding: 0; }
+.shell .mem { display: grid; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--line); }
+.shell .mem:first-child { border-top: 0; }
+.shell .mem.off .mem-who, .shell .mem.off .pchips { opacity: .55; }
+.shell .mem-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+.shell .mem-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.shell .mem-who b { display: block; font-size: 15px; font-weight: 600; }
+.shell .mem-who small { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.shell .mem-av, .shell .acc-av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--raised); font-size: 14px; font-weight: 600; }
+.shell .mem-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; }
+.shell .mem-meta b { color: var(--text); font-weight: 600; }
+.shell .mem-act { display: flex; gap: 4px; }
+.shell .mem-form { padding: 16px; border-radius: 10px; background: var(--deep); border: 1px solid var(--line); }
+.shell .mem-form .form { display: grid; gap: 16px; }
+.shell .mem-form .perm { background: var(--card); }
+.shell .off-tag { color: var(--accent); }
+.shell .mem-tbl tr[data-pick] { cursor: pointer; }
+.shell .mem-tbl tr[data-pick]:hover td, .shell .mem-tbl tr[data-pick]:focus-visible td { background: var(--raised); }
+.shell .post-tbl a.h { color: var(--text); }
+.shell .post-tbl a.h:hover { text-decoration: underline; }
+.shell .nowrap { white-space: nowrap; }
+.shell .hello { display: flex; align-items: center; gap: 12px; }
+.shell .hello h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.shell .hello .btn { margin-left: auto; }
+.shell .acc { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+.shell .acc-av { width: 48px; height: 48px; font-size: 18px; }
+.shell .acc-main { display: grid; gap: 6px; min-width: 0; }
+.shell .acc-main .panel-t { margin: 0; }
+.shell .acc-main p { margin: 0; overflow-wrap: anywhere; }
+.shell .denied { display: flex; align-items: center; gap: 16px; max-width: 640px; }
+.shell .denied .panel-t { margin: 0 0 4px; }
+.shell .denied .btn { margin-left: auto; }
+@media (max-width: 820px) {
+  .shell .mem { padding: 14px 16px; }
+  .shell .mem-meta { margin-left: 48px; width: 100%; }
+  .shell .mem-act { margin-left: 40px; }
+  .shell .denied { flex-wrap: wrap; }
+  .shell .hello h2 { font-size: 18px; }
+}

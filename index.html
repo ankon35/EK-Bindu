@@ -147,21 +147,27 @@
     <nav class="side-nav">
       <a href="#admin" data-view="admin"><span data-i="layout-dashboard"></span>ড্যাশবোর্ড</a>
       <a href="#admin-stats" data-view="admin-stats"><span data-i="trending-up"></span>অ্যানালিটিক্স</a>
-      <a href="#admin-cards" data-view="admin-cards"><span data-i="layers"></span>সব ফটোকার্ড<span class="side-count num" id="navCount"></span></a>
+      <a href="#admin-cards" data-view="admin-cards"><span data-i="layers"></span><span id="navCardsT">সব ফটোকার্ড</span><span class="side-count num" id="navCount"></span></a>
       <a href="#admin-cats" data-view="admin-cats"><span data-i="tag"></span>বিভাগ</a>
       <a href="#admin-ticker" data-view="admin-ticker"><span data-i="radio"></span>ব্রেকিং টিকার</a>
       <a href="#admin-lead" data-view="admin-lead"><span data-i="file-text"></span>প্রধান সংবাদ</a>
       <a href="#admin-video" data-view="admin-video"><span data-i="circle-play"></span>ভিডিও</a>
     </nav>
+    <p class="side-label">টিম</p>
+    <nav class="side-nav">
+      <a href="#admin-members" data-view="admin-members"><span data-i="users"></span>মেম্বার</a>
+      <a href="#admin-team" data-view="admin-team"><span data-i="chart-column"></span>মেম্বারদের পোস্ট</a>
+    </nav>
     <p class="side-label">সাইট</p>
     <nav class="side-nav">
       <a href="#admin-site" data-view="admin-site"><span data-i="settings"></span>সাইট সেটিং</a>
+      <a href="#admin-account" data-view="admin-account"><span data-i="key-round"></span>আমার অ্যাকাউন্ট</a>
       <a href="/#cards"><span data-i="external-link"></span>সাইট দেখুন</a>
     </nav>
 
     <div class="side-foot">
-      <span class="avatar" aria-hidden="true">ডে</span>
-      <span class="who-wrap"><span class="who">ডেস্ক সম্পাদক</span><span class="who-sub" id="whoSub">ডেমো অ্যাকাউন্ট</span></span>
+      <span class="avatar" id="whoAv" aria-hidden="true">ডে</span>
+      <span class="who-wrap"><span class="who" id="who">ডেস্ক সম্পাদক</span><span class="who-sub" id="whoSub">ডেমো অ্যাকাউন্ট</span></span>
       <button class="btn btn-ghost btn-sm icon-btn" id="logout" hidden aria-label="লগআউট" title="লগআউট"><span data-i="log-out"></span></button>
     </div>
   </aside>

@@ -95,9 +95,9 @@ const SEED = {
 const Live = (() => {
   let db = null, assets = null, dl = null, user = null, sb = null;
   let site = null, cards = [], mode = 'loading', canWrite = false, error = '';
-  let authUser = null, siteReady = false;
+  let authUser = null, siteReady = false, me = null;
   const subs = new Set();
-  const state = () => ({ mode, canWrite, error, user: authUser,
+  const state = () => ({ mode, canWrite, error, user: authUser, me: mode === 'supabase' ? me : LOCAL_ME,
     needsLogin: mode === 'supabase' && !authUser,
     settings: site?.settings || SEED.settings, ticker: site?.ticker || [], lead: site?.lead || null,
     categories: Array.isArray(site?.categories) ? site.categories : CATEGORIES,
@@ -106,6 +106,8 @@ const Live = (() => {
   const emit = () => subs.forEach((f) => f(state()));
   const use = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
 
+  // ডেমো বা আর্টিফ্যাক্ট মোডে একজনই, সব অনুমতিসহ
+  const LOCAL_ME = { id: 'local', role: 'super', perms: [], name: '', email: '', active: true };
   // ---------- local ----------
   const LOCAL_KEY = 'newscard24:data';
   const toLocal = () => {
@@ -123,6 +125,8 @@ const Live = (() => {
 
   // ---------- supabase ----------
   const CARD_FIELDS = ['id', 'status', 'category', 'frame', 'breaking', 'trending', 'headline', 'tagline', 'body', 'image', 'date', 'shares'];
+  // কে বানিয়েছে আর কখন; শুধু পড়া হয়, লেখা হয় ডেটাবেসেই
+  const OWNER_FIELDS = ['created_by', 'created_at'];
   const toRow = (c) => Object.fromEntries(CARD_FIELDS.map((k) => [k, c[k] ?? (k === 'breaking' || k === 'trending' ? false : k === 'shares' ? 0 : '')]));
   const leadToRow = (l) => ({ id: 1, category: l.category || '', label: l.label || '', title: l.title || '', summary: l.summary || '',
     body: l.body || '', image: l.image || '', author: l.author || '', updated_label: l.updated || 'এইমাত্র' });
@@ -157,11 +161,12 @@ const Live = (() => {
   }
   // বদল না হলে আবার আঁকার দরকার নেই (প্রথম HTML সার্ভার থেকে এলে ছবি ঝিলমিল করে না)
   const pick = (o, keys) => (o ? keys.map((k) => o[k] ?? null) : null);
-  const sig = () => JSON.stringify([mode, canWrite, authUser, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners', 'ads_client', 'ads_slots', 'socials', 'links', 'logo']),
+  const sig = () => JSON.stringify([mode, canWrite, authUser, me, pick(site?.settings, ['name', 'suffix', 'about', 'url', 'location', 'editor', 'owners', 'ads_client', 'ads_slots', 'socials', 'links', 'logo']),
     pick(site?.lead, ['category', 'label', 'title', 'summary', 'image', 'author', 'updated']), site?.ticker, site?.categories, site?.videos,
     cards.map((c) => pick(c, CARD_FIELDS.filter((k) => k !== 'body'))).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
   let lastSig = '', wantFull = false, full = false;
 
+  let ownerCols = true;
   async function sbLoad() {
     try {
       const [st, ld, tk, vd, cd, ct] = await Promise.all([
@@ -169,10 +174,12 @@ const Live = (() => {
         sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),
-        sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at').order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
+        sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at' + (ownerCols ? ',' + OWNER_FIELDS.join(',') : '')).order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
         // টেবিল না থাকলেও (পুরোনো ডেটাবেস) সাইট চলে, তখন শুরুর বিভাগগুলো
         sb.from('categories').select('name,slug,icon').order('position').then((r) => r, () => ({ data: null })),
       ]);
+      // পুরোনো ডেটাবেসে created_by কলাম নেই: সেটা ছাড়া আবার আনি
+      if (cd.error && ownerCols && /created_by|created_at/.test(cd.error.message || '')) { ownerCols = false; return sbLoad(); }
       [st, ld, tk, vd, cd].forEach(sbOk);
       sbApply({ settings: st.data, lead: ld.data, ticker: tk.data, videos: vd.data, cards: cd.data, categories: ct.error ? null : ct.data });
       full = true;
@@ -189,12 +196,21 @@ const Live = (() => {
   }
   async function sbAuth() {
     const { data } = await sb.auth.getSession();
-    authUser = data.session?.user ? { email: data.session.user.email } : null;
-    canWrite = false;
-    if (authUser) {
-      const r = await sb.rpc('is_admin');
-      canWrite = r.data === true;
+    const u = data.session?.user;
+    authUser = u ? { id: u.id, email: u.email } : null;
+    canWrite = false; me = null;
+    if (!authUser) return;
+    const r = await sb.from('members').select('user_id,email,name,role,perms,active').eq('user_id', u.id).maybeSingle();
+    if (!r.error) {
+      const m = r.data;
+      me = m ? { id: m.user_id, email: m.email, name: m.name || '', role: m.role, perms: m.perms || [], active: m.active } : null;
+      canWrite = !!(me && me.active);
+      return;
     }
+    // members টেবিল নেই (পুরোনো ডেটাবেস): অ্যাডমিন মানেই সব অনুমতি
+    const a = await sb.rpc('is_admin');
+    canWrite = a.data === true;
+    if (canWrite) me = { id: u.id, email: u.email, name: '', role: 'super', perms: [], active: true };
   }
   let started = null;
   const initSupabase = (cfg) => started || (started = startSupabase(cfg));
@@ -348,12 +364,39 @@ const Live = (() => {
     if (mode !== 'supabase' || !sb) return { error: 'অ্যানালিটিক্স শুধু আসল ডেটাবেসে চলে' };
     try {
       const r = await sb.rpc('analytics_summary', { p_from: from, p_to: to });
-      if (r.error) return { error: r.error.message === 'not allowed' ? 'শুধু অ্যাডমিন দেখতে পারেন' : 'হিসাব আনা যায়নি' };
+      if (r.error) return { error: r.error.message === 'not allowed' ? 'অ্যানালিটিক্স দেখার অনুমতি নেই' : 'হিসাব আনা যায়নি' };
       return { data: r.data };
     } catch { return { error: 'হিসাব আনা যায়নি' }; }
   }
+  // মেম্বারদের পোস্টের হিসাব। মেম্বার শুধু নিজেরটা পায়, সুপার অ্যাডমিন সবার বা যেকোনো একজনের
+  async function postStats(from, to, userId) {
+    if (mode !== 'supabase' || !sb) return { error: 'পোস্টের হিসাব শুধু আসল ডেটাবেসে চলে' };
+    try {
+      const r = await sb.rpc('post_stats', { p_from: from, p_to: to, p_user: userId || null });
+      if (r.error) return { error: r.error.message === 'not allowed' ? 'দেখার অনুমতি নেই' : 'হিসাব আনা যায়নি' };
+      return { data: r.data };
+    } catch { return { error: 'হিসাব আনা যায়নি' }; }
+  }
+  // ---------- মেম্বার (শুধু সুপার অ্যাডমিন) ----------
+  const rpcMsg = async (fn, args) => {
+    if (mode !== 'supabase' || !sb) return { error: 'মেম্বার শুধু আসল ডেটাবেসে যোগ করা যায়' };
+    try {
+      const r = await sb.rpc(fn, args);
+      if (r.error) return { error: r.error.message === 'not allowed' ? 'অনুমতি নেই' : r.error.message || 'কাজটা হয়নি' };
+      return { data: r.data };
+    } catch { return { error: 'সংযোগ নেই, আবার চেষ্টা করুন' }; }
+  };
+  const members = {
+    list: () => rpcMsg('list_members', {}),
+    create: (m) => rpcMsg('create_member', { p_email: m.email, p_password: m.password, p_name: m.name || '', p_perms: m.perms || [] }),
+    update: (id, m) => rpcMsg('update_member', { p_user: id, p_name: m.name || '', p_perms: m.perms || [], p_active: m.active !== false }),
+    password: (id, pw) => rpcMsg('set_member_password', { p_user: id, p_password: pw }),
+    remove: (id) => rpcMsg('delete_member', { p_user: id }),
+  };
   async function saveCard(card) {
     const i = cards.findIndex((c) => c.id === card.id);
+    // নতুন কার্ড: ডেটাবেস নিজে মালিক বসায়, এখানে আগেই দেখাই যেন তালিকায় নিজের হিসেবে আসে
+    if (i < 0 && me && !card.created_by) card = { ...card, created_by: me.id, created_at: new Date().toISOString() };
     if (i >= 0) cards[i] = { ...card }; else cards.unshift({ ...card });
     emit();
     if (mode === 'local') return persistLocal();
@@ -395,16 +438,16 @@ const Live = (() => {
 
   // ---------- লগইন (শুধু Supabase) ----------
   // প্যানেলে শুধু পাসওয়ার্ড চাওয়া হয়; পেছনে এই অ্যাকাউন্ট (supabase/schema.sql দেখুন)
-  const ADMIN_EMAIL = 'admin@ek-bindu.local';
-  async function signIn(password) {
+  async function signIn(email, password) {
     if (!sb) return 'Supabase চালু নেই';
-    const r = await sb.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
+    const r = await sb.auth.signInWithPassword({ email: String(email || '').trim().toLowerCase(), password });
     if (r.error) {
-      if (/invalid/i.test(r.error.message)) return 'পাসওয়ার্ড ভুল';
+      if (/invalid/i.test(r.error.message)) return 'ইমেইল বা পাসওয়ার্ড ভুল';
       if (/rate|too many/i.test(r.error.message)) return 'অনেকবার চেষ্টা হয়েছে, একটু পরে আবার চেষ্টা করুন';
       return r.error.message;
     }
     await sbAuth(); await sbLoad();
+    if (!canWrite) { await signOut(); return 'এই অ্যাকাউন্ট দিয়ে প্যানেলে ঢোকা যায় না। সুপার অ্যাডমিনের সাথে যোগাযোগ করুন'; }
     return '';
   }
   async function changePassword(oldPassword, newPassword) {
@@ -449,7 +492,7 @@ const Live = (() => {
   }
 
   return { init, ensureFull, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
-    saveSite, saveCard, deleteCard, track, trackTime, analytics, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
+    saveSite, saveCard, deleteCard, track, trackTime, analytics, postStats, members, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
 
