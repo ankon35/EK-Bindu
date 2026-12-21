@@ -377,6 +377,15 @@ const Live = (() => {
       return { data: r.data };
     } catch { return { error: 'হিসাব আনা যায়নি' }; }
   }
+  // মেম্বারদের পোস্টের প্রতিযোগিতা (আজ, ৭ দিন, ৩০ দিন, এই মাস)। সব মেম্বার দেখেন
+  async function leaderboard(period) {
+    if (mode !== 'supabase' || !sb) return { error: 'শুধু আসল ডেটাবেসে' };
+    try {
+      const r = await sb.rpc('leaderboard', { p_period: period || 'today' });
+      if (r.error) return { error: 'হিসাব আনা যায়নি' };
+      return { data: r.data };
+    } catch { return { error: 'হিসাব আনা যায়নি' }; }
+  }
   // ---------- মেম্বার (শুধু সুপার অ্যাডমিন) ----------
   const rpcMsg = async (fn, args) => {
     if (mode !== 'supabase' || !sb) return { error: 'মেম্বার শুধু আসল ডেটাবেসে যোগ করা যায়' };
@@ -492,7 +501,7 @@ const Live = (() => {
   }
 
   return { init, ensureFull, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
-    saveSite, saveCard, deleteCard, track, trackTime, analytics, postStats, members, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
+    saveSite, saveCard, deleteCard, track, trackTime, analytics, postStats, leaderboard, members, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
 

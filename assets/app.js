@@ -586,6 +586,7 @@ function vDashboard() {
       <div class="panel stat"><div class="stat-l">মোট পড়া</div><div class="stat-v num">${bnCount(reads).replace(/ (.+)$/, ' <small>$1</small>')}</div><div class="stat-c">প্রকাশিত সংবাদগুলো যতবার খোলা হয়েছে</div></div>
       <div class="panel stat"><div class="stat-l">টিকারে শিরোনাম</div><div class="stat-v num">${bn(S.ticker.length)}</div><div class="stat-c">এখন সাইটে চলছে</div></div>
     </div>
+    ${boardHTML()}
     <div class="dash">
       <section class="panel">
         <div class="panel-h"><h2>সাম্প্রতিক ফটোকার্ড</h2><a class="btn btn-sm" href="#admin-cards">সব দেখুন</a></div>
@@ -596,7 +597,7 @@ function vDashboard() {
         <div class="latest">${pub.slice(0, 4).map((c) => `<a href="#admin-edit" data-edit="${esc(c.id)}" aria-label="${esc(c.headline)}"><canvas data-card="${esc(c.id)}"></canvas></a>`).join('') || '<span class="muted-sm">কিছু প্রকাশ হয়নি</span>'}</div>
       </section>
     </div>`;
-  drawThumbs(); bindTable(); bindNotices();
+  drawThumbs(); bindTable(); bindNotices(); bindBoard();
 }
 
 function cardTable(list) {
@@ -1330,6 +1331,88 @@ function vAccount() {
   bindNotices(); bindPwPanel();
 }
 
+// ---------- পোস্টের প্রতিযোগিতা: কে কয়টা পোস্ট করেছেন, লাইভ ----------
+const BOARD_P = [['today', 'আজ'], ['7', '৭ দিন'], ['30', '৩০ দিন'], ['month', 'এই মাস']];
+const BOARD_IN = { today: 'আজ', 7: 'শেষ ৭ দিনে', 30: 'শেষ ৩০ দিনে', month: 'এই মাসে' };
+let boardPeriod = 'today', boardData = null, boardSeq = 0, boardTimer = 0;
+const boardHTML = () => !sbMode() ? '' : `<section class="panel lb" id="board" aria-labelledby="lbT">
+  <div class="panel-h lb-h"><h2 id="lbT">${icon('trophy', 18)}পোস্টের প্রতিযোগিতা</h2><span class="lb-live" title="কেউ পোস্ট করলে সাথে সাথে বদলায়"><i></i>লাইভ</span>
+    <div class="chips lb-chips" role="group" aria-label="সময় বাছুন">${BOARD_P.map(([k, l]) => `<button type="button" class="chip${boardPeriod === k ? ' on' : ''}" data-bp="${k}" aria-pressed="${boardPeriod === k}">${l}</button>`).join('')}</div></div>
+  <div class="panel-b lb-b" id="boardBody" aria-live="polite">${boardData && boardData.period === boardPeriod ? boardBody(boardData) : '<div class="gate-wait"><span class="spin" aria-hidden="true"></span>আনা হচ্ছে…</div>'}</div>
+</section>`;
+
+function boardBody(d) {
+  const rows = d.rows || [], top = rows[0] ? rows[0].posts : 0, me = S.me?.id;
+  const when = BOARD_IN[d.period] || 'আজ';
+  const leaders = top ? rows.filter((r) => r.posts === top) : [];
+  const lead = leaders.length
+    ? `<div class="lb-lead"><span class="lb-crown">${icon('crown', 22)}</span><div><small>${when} সবচেয়ে বেশি পোস্ট${leaders.length > 1 ? ', সমান সমান' : ''}</small>
+        <b>${leaders.map((r) => esc(r.name) + (r.id === me ? ' (আপনি)' : '')).join(', ')}</b></div><span class="lb-lead-n num">${fmtNum(top)}<small>টি পোস্ট</small></span></div>`
+    : `<div class="lb-lead empty"><span class="lb-crown">${icon('crown', 22)}</span><div><small>${when} এখনো কেউ পোস্ট করেননি</small><b>প্রথম পোস্টটা আপনার হোক</b></div></div>`;
+  const max = Math.max(1, top);
+  let rank = 0, prev = -1;
+  return lead + `<ol class="lb-list">${rows.map((r, i) => {
+    if (r.posts !== prev) { rank = i + 1; prev = r.posts; }
+    return `<li class="lb-row${r.id === me ? ' me' : ''}${r.posts && r.posts === top ? ' first' : ''}" data-id="${esc(r.id)}" data-n="${r.posts}">
+      <span class="lb-rank num">${r.posts ? bn(rank) : '–'}</span>
+      <span class="lb-name">${esc(r.name)}${r.id === me ? '<em>আপনি</em>' : ''}</span>
+      <span class="lb-track"><i data-w="${(r.posts / max) * 100}"></i></span>
+      <span class="lb-n num" title="প্রকাশিত ${fmtNum(r.published)}টি">${fmtNum(r.posts)}</span></li>`;
+  }).join('')}</ol>`;
+}
+
+// নতুন ডেটা আঁকা: বার আগের মাপ থেকে নতুন মাপে যায়, জায়গা বদলালে সারি সরে আসে
+function paintBoard(d) {
+  const body = $('#boardBody');
+  if (!body) return;
+  const old = new Map([...body.querySelectorAll('.lb-row')].map((li) => [li.dataset.id, { top: li.getBoundingClientRect().top, w: $('i', li).style.width, n: +li.dataset.n }]));
+  body.innerHTML = boardBody(d);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rows = [...body.querySelectorAll('.lb-row')];
+  rows.forEach((li) => {
+    const o = old.get(li.dataset.id), bar = $('i', li);
+    bar.style.width = o ? o.w : '0%';
+    if (o && !reduce) {
+      const dy = o.top - li.getBoundingClientRect().top;
+      if (dy) { li.style.transition = 'none'; li.style.transform = `translateY(${dy}px)`; }
+      if (+li.dataset.n > o.n) li.classList.add('bump');
+    }
+  });
+  body.offsetWidth; // আগের অবস্থা বসিয়ে তারপর নড়াচড়া
+  requestAnimationFrame(() => rows.forEach((li) => {
+    li.style.transition = ''; li.style.transform = '';
+    $('i', li).style.width = $('i', li).dataset.w + '%';
+  }));
+}
+
+async function loadBoard() {
+  if (!$('#board')) return;
+  const seq = ++boardSeq, period = boardPeriod;
+  const res = await Live.leaderboard(period);
+  if (seq !== boardSeq || !$('#board')) return;
+  if (res.error) { $('#boardBody').innerHTML = `<p class="muted-sm">${esc(res.error)}</p>`; return; }
+  const fresh = !boardData || boardData.period !== period || !$('#boardBody .lb-list');
+  boardData = res.data;
+  if (fresh) { $('#boardBody').innerHTML = ''; }
+  paintBoard(boardData);
+}
+// কেউ পোস্ট করলে (Supabase লাইভ আপডেট) বা প্রতি ৪৫ সেকেন্ডে আবার আনা
+const refreshBoard = () => { clearTimeout(boardTimer); boardTimer = setTimeout(loadBoard, 350); };
+setInterval(() => { if ($('#board') && !document.hidden) loadBoard(); }, 45000);
+function bindBoard() {
+  const b = $('#board');
+  if (!b) return;
+  b.querySelectorAll('[data-bp]').forEach((c) => (c.onclick = () => {
+    if (boardPeriod === c.dataset.bp) return;
+    boardPeriod = c.dataset.bp;
+    b.querySelectorAll('[data-bp]').forEach((x) => { const on = x.dataset.bp === boardPeriod; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    loadBoard();
+  }));
+  // আগের ডেটা থাকলে বার সাথে সাথে পুরো মাপে, তারপর নতুন হিসাব
+  b.querySelectorAll('.lb-track i').forEach((i) => (i.style.width = i.dataset.w + '%'));
+  loadBoard();
+}
+
 // ---------- পোস্টের হিসাব: মেম্বারের ড্যাশবোর্ড আর সুপার অ্যাডমিনের "মেম্বারদের পোস্ট" ----------
 let postRange = null, postUser = '', postSeq = 0, memberCache = null;
 const lastMonths = () => { const t = dhakaDay(); let [y, m] = t.split('-').map(Number); const out = []; for (let i = 0; i < 12; i++) { out.push(`${y}-${String(m).padStart(2, '0')}`); m--; if (!m) { m = 12; y--; } } return out; };
@@ -1342,7 +1425,7 @@ function vPosts(team) {
   const users = memberCache || [];
   view.innerHTML = notices() + `<div class="an">
     ${team ? '' : `<div class="hello"><h2>${esc(S.me?.name ? 'স্বাগতম, ' + S.me.name : 'আমার পোস্ট')}</h2>
-      ${can('cards') ? `<a class="btn btn-accent btn-sm" href="#admin-new">${icon('plus', 16)}নতুন ফটোকার্ড</a>` : ''}</div>`}
+      ${can('cards') ? `<a class="btn btn-accent btn-sm" href="#admin-new">${icon('plus', 16)}নতুন ফটোকার্ড</a>` : ''}</div>${boardHTML()}`}
     <div class="panel an-filters">
       <div class="chips" role="group" aria-label="সময় বাছুন">${PRESETS.map(([k, l]) => `<button type="button" class="chip${r.preset === k ? ' on' : ''}" data-p="${k}" aria-pressed="${r.preset === k}">${l}</button>`).join('')}</div>
       <div class="an-dates">
@@ -1373,6 +1456,7 @@ function vPosts(team) {
   $('#psFrom').onchange = onDate; $('#psTo').onchange = onDate;
   const us = $('#psUser');
   if (us) us.onchange = () => { postUser = us.value; again(); };
+  bindBoard();
   loadPosts(team, r);
 }
 
@@ -1694,6 +1778,7 @@ Live.subscribe((st) => {
     // এডিটর খোলা থাকলে লেখা হারাবে না, শুধু সংখ্যা আপডেট
     // এডিটর খোলা থাকলে শুধু অনুমতি বা লোডিং অবস্থা বদলালে নতুন করে আঁকে
     const perm = S.mode + ':' + S.canWrite + ':' + (S.user ? S.user.email : '') + ':' + JSON.stringify(S.me);
+    if ($('#board')) refreshBoard();
     if (editorOpen && perm === lastPerm) { $('#navCount').textContent = bn(myCards().length); return; }
     lastPerm = perm;
     const y = window.scrollY;

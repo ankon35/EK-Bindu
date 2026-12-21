@@ -777,3 +777,32 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- পোস্টের লিডারবোর্ড: চালু থাকা প্রত্যেক মেম্বার কয়টা ফটোকার্ড বানিয়েছেন (বাংলাদেশ সময়ে দিন ধরে)।
+-- p_period: today (আজ), 7 (শেষ ৭ দিন), 30 (শেষ ৩০ দিন), month (এই মাস)।
+-- সব মেম্বার দেখতে পারেন (প্রতিযোগিতার জন্য); ইমেইল দেওয়া হয় না, নাম না থাকলে ইমেইলের @ এর আগের অংশ
+create or replace function public.leaderboard(p_period text default 'today')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  t date := (now() at time zone 'Asia/Dhaka')::date;
+  f date := case p_period when '7' then t - 6 when '30' then t - 29 when 'month' then date_trunc('month', t)::date else t end;
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  return jsonb_build_object('period', coalesce(p_period, 'today'), 'from', f, 'to', t, 'me', auth.uid(), 'rows', coalesce((
+    select jsonb_agg(x order by (x ->> 'posts')::int desc, x ->> 'last' nulls last, x ->> 'name') from (
+      select jsonb_build_object('id', m.user_id, 'name', coalesce(nullif(m.name, ''), split_part(m.email, '@', 1)), 'role', m.role,
+        'posts', count(c.id), 'published', count(c.id) filter (where c.status = 'published'),
+        'last', to_char(max(c.created_at at time zone 'Asia/Dhaka'), 'YYYY-MM-DD"T"HH24:MI')) as x
+      from public.members m
+      left join public.cards c on c.created_by = m.user_id and (c.created_at at time zone 'Asia/Dhaka')::date between f and t
+      where m.active
+      group by m.user_id) s), '[]'::jsonb));
+end;
+$$;
+revoke all on function public.leaderboard(text) from public, anon;
+grant execute on function public.leaderboard(text) to authenticated;
