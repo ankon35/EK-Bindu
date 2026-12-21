@@ -361,14 +361,31 @@ html { scroll-padding-top: 64px; } /* ওপরে আটকে থাকা ট
 }
 .site .cat-ic svg { stroke-width: 1.9; }
 
-/* বিভাগ বার এখন নাভবারের নিচে, সদ্যপ্রাপ্ত স্ট্রিপের উপরে */
-.site .cat-strip { padding-top: 10px; }
+/* বিভাগ বার এখন নাভবারের নিচে, সদ্যপ্রাপ্ত স্ট্রিপের উপরে: লেখার সারি, মাঝে পাতলা দাগ, নিচে একটা রেখা */
 .site .cat-strip[hidden] { display: none; }
-.site .cat-strip .cat-bar { padding-bottom: 14px; margin-bottom: 0; }
-@media (min-width: 761px) {
-  .site .cat-strip > .wrap { display: flex; align-items: center; gap: 12px; }
-  .site .cat-strip .cat-wrap { flex: 1; min-width: 0; }
-  .site .cat-strip .cat-nav { order: 2; margin: -4px 0 0; }
+.site .cat-strip > .wrap { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line-2); }
+.site .cat-strip .cat-wrap { flex: 1; min-width: 0; margin: 0; }
+.site .cat-strip .cat-wrap::before, .site .cat-strip .cat-wrap::after { bottom: 0; }
+.site .cat-strip .cat-bar { gap: 0; margin: 0; padding: 0; scroll-padding-left: 0; }
+.site .cat-strip .cat-pill { position: relative; height: 54px; gap: 0; padding: 0 22px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-2); font-size: 15px; font-weight: 600; letter-spacing: .01em; transition: color .2s var(--ease); }
+.site .cat-strip .cat-pill:first-child { padding-left: 0; }
+.site .cat-strip .cat-pill + .cat-pill::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 16px; margin-top: -8px; background: var(--line-2); }
+.site .cat-strip .cat-ic { display: none; }
+.site .cat-strip .cat-pill:hover { color: #fff; }
+.site .cat-strip .cat-pill:active { transform: none; }
+.site .cat-strip .cat-pill:focus-visible { outline-offset: -4px; border-radius: 6px; }
+.site .cat-strip .cat-pill.on { color: #fff; background: none; box-shadow: none; }
+.site .cat-strip .cat-pill.on::after { content: ''; position: absolute; left: 22px; right: 22px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.site .cat-strip .cat-pill.on:first-child::after { left: 0; }
+.site .cat-strip .cat-nav { order: 2; margin: 0; gap: 6px; }
+.site .cat-strip .cat-arrow { width: 30px; height: 30px; }
+@media (max-width: 760px) {
+  .site .cat-strip > .wrap { margin: 0 16px; padding: 0; gap: 8px; }
+  .site .cat-strip .cat-wrap { margin: 0; }
+  .site .cat-strip .cat-bar { margin: 0; padding: 0; }
+  .site .cat-strip .cat-pill { height: 48px; padding: 0 16px; font-size: 14px; }
+  .site .cat-strip .cat-pill.on::after { left: 16px; right: 16px; }
+  .site .cat-strip .cat-arrow { width: 28px; height: 28px; }
 }
 .site #cards { scroll-margin-top: 56px; }
 
