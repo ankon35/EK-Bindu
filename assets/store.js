@@ -145,6 +145,7 @@ const Live = (() => {
   };
 
   // বিভাগের ঘর: প্রচ্ছদের বিভাগ কার্ডে ছবি, বর্ণনা আর ফেসবুক পেজ
+  const TICKER_MAX = 30;
   const CAT_FIELDS = ['name', 'slug', 'icon', 'blurb', 'image', 'fb_name', 'fb_url'];
   const catRow = (c) => Object.fromEntries(CAT_FIELDS.map((k) => [k, k === 'icon' ? c.icon || 'layers' : c[k] || '']));
   // সার্ভার থেকে আসা বা Supabase থেকে আনা সারি → সাইটের অবস্থা
@@ -289,7 +290,7 @@ const Live = (() => {
   async function sbSaveSite(patch) {
     if (patch.settings) sbOk(await sb.from('settings').upsert({ id: 1, ...patch.settings }));
     if (patch.lead) sbOk(await sb.from('lead_story').upsert(leadToRow(patch.lead)));
-    if (patch.ticker) sbOk(await sb.rpc('replace_ticker', { items: patch.ticker }));
+    if (patch.ticker) sbOk(await sb.rpc('replace_ticker', { items: patch.ticker.slice(0, TICKER_MAX) }));
     if (patch.categories) sbOk(await sb.rpc('replace_categories', { items: patch.categories.map((c) => ({ ...catRow(c), old: c.old || '' })) }));
     if (patch.videos) sbOk(await sb.rpc('replace_videos', { items: patch.videos.map((v) => ({ yt_id: v.yt, title: v.title || '', duration: v.dur || '' })) }));
   }
@@ -303,6 +304,8 @@ const Live = (() => {
       if (site?.lead && map.has(site.lead.category)) site.lead = { ...site.lead, category: map.get(site.lead.category) };
       clean.categories = clean.categories.map(catRow);
     }
+    // টিকারে সবচেয়ে নতুন ৩০টি শিরোনামই থাকে
+    if (clean.ticker) clean.ticker = clean.ticker.map((t) => String(t).trim()).filter(Boolean).slice(0, TICKER_MAX);
     site = { ...(site || {}), ...clean };
     emit();
     if (mode === 'local') return persistLocal();

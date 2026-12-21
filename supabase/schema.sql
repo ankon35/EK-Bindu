@@ -243,13 +243,17 @@ begin
   if not public.has_perm('ticker') then
     raise exception 'টিকার বদলানোর অনুমতি নেই' using errcode = '42501';
   end if;
+  -- সবচেয়ে নতুনটা তালিকার প্রথমে; শুধু প্রথম ৩০টি রাখা হয়, বাকিগুলো ডেটাবেস থেকে মুছে যায়
   delete from public.ticker_items where true;
   insert into public.ticker_items (text, position)
-  select trim(t), i::int
-  from unnest(coalesce(items, '{}')) with ordinality as u(t, i)
-  where char_length(trim(t)) > 0;
+  select t, row_number() over (order by i)::int
+  from (select trim(t) as t, i from unnest(coalesce(items, '{}')) with ordinality as u(t, i) where char_length(trim(t)) > 0) x
+  order by i
+  limit 30;
 end;
 $$;
+-- আগে জমে থাকা পুরোনো শিরোনাম: প্রথম ৩০টির পরেরগুলো মুছে দিই
+delete from public.ticker_items where id in (select id from public.ticker_items order by position, id offset 30);
 
 create or replace function public.replace_videos(items jsonb)
 returns void

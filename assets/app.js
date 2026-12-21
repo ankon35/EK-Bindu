@@ -837,7 +837,7 @@ function vEditor(id) {
 function vTicker() {
   const w = S.canWrite;
   view.innerHTML = notices() + `<div class="narrow"><section class="panel">
-    <div class="panel-h"><h2>সাইটের উপরে চলমান শিরোনাম</h2><span class="muted-sm">উপরেরটি আগে দেখাবে</span></div>
+    <div class="panel-h"><h2>সাইটের উপরে চলমান শিরোনাম</h2><span class="muted-sm">উপরেরটি আগে দেখাবে · সবচেয়ে নতুন ৩০টি রাখা হয়, পুরোনোগুলো নিজে থেকে মুছে যায়</span></div>
     <ol class="tk-list" id="tk">${S.ticker.map((t, i) => `
       <li><span class="tk-n num">${bn(i + 1)}</span><input class="input" value="${esc(t)}" data-i="${i}" ${w ? '' : 'readonly'}>
       ${w ? `<button class="btn btn-ghost btn-sm icon-btn" data-del="${i}" aria-label="মুছুন">${icon('trash-2', 16)}</button>` : '<span></span>'}</li>`).join('')}</ol>
