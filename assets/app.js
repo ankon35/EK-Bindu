@@ -179,7 +179,7 @@ function drawCard(canvas, card) {
   drawObs.observe(canvas);
 }
 function fillGrid(grid, list, emptyText) {
-  if (loading()) { grid.innerHTML = SK.cards(grid.id === 'cardGrid' ? 8 : 4); return; }
+  if (loading()) { grid.innerHTML = SK.cards(grid.id === 'secGrid' ? 8 : 4); return; }
   if (!list.length) { grid.innerHTML = `<div class="empty">${S.mode === 'error' ? esc(S.error || 'ডেটা আনা যায়নি') : S.mode === 'slow' ? 'ডেটা এখনো পৌঁছায়নি, একটু পরে দেখুন' : emptyText}</div>`; return; }
   grid.innerHTML = list.map(cardHTML).join('');
   grid.querySelectorAll('.pc').forEach((el) => {
@@ -227,79 +227,102 @@ function drawHero(top) {
   const cv = top && $('#leadStory .hero-pc canvas');
   if (cv) drawCard(cv, top);
 }
-// প্রচ্ছদের বিভাগ বোতাম: ঠিকানায় ?cat=slug, তাই লিংক শেয়ার করলে একই বিভাগ খোলে
+// পুরোনো শেয়ার করা লিংক /?cat=slug: এখন সেই বিভাগের অংশে নামিয়ে দিই
 const catParam = () => new URLSearchParams(location.search).get('cat') || '';
+let catOnce = true;
+function legacyCat() {
+  if (!catOnce || loading()) return;
+  catOnce = false;
+  const slug = catParam();
+  if (!slug) return;
+  history.replaceState(null, '', '/');
+  requestAnimationFrame(() => jumpTo(slug, 'auto'));
+}
 const catKey = (cats) => cats.map((c) => c.slug + ':' + c.name + ':' + c.icon).join('|');
-// কতগুলো দেখানো হচ্ছে, বিভাগ বদলালে আবার ৮ থেকে শুরু
-let shown = { slug: null, n: View.PAGE };
+const drawIn = (root) => root.querySelectorAll('.pc').forEach((el) => { const card = S.cards.find((c) => c.id === el.dataset.id); if (card) drawCard(el.querySelector('canvas'), card); });
+// বিভাগের অংশগুলো একই থাকলে আবার আঁকি না (ক্যানভাস ঝিলমিল করে না)
+const secsKey = (secs) => secs.map(({ cat, list }) => [cat.slug, cat.name, cat.icon, list.length, ...list.slice(0, View.HOME_N).map((c) => [c.id, c.headline, c.image, c.frame, c.category, c.updated_at].join('~'))].join(',')).join('|');
+// প্রচ্ছদের ফটোকার্ড: শীর্ষ ৪টি, তারপর প্রতিটা বিভাগ আলাদা শিরোনামে ৮টি করে
 function renderCards() {
-  const hc = View.homeCards(S, published(), catParam());
-  const key = hc.active ? hc.active.slug : '';
-  if (shown.slug !== key) shown = { slug: key, n: View.PAGE };
-  // বিভাগের তালিকা একই থাকলে বার নতুন করে আঁকি না, শুধু বেছে নেওয়া বোতাম বদলাই (না হলে সরে যাওয়া ঝাঁকি খায়)
-  const bar = $('#catBar'), keyNow = loading() ? '' : catKey(hc.cats);
-  if (bar.dataset.k !== keyNow) { bar.dataset.k = keyNow; bar.innerHTML = loading() ? '' : View.catBar(hc.cats, hc.active); centerCat(false); }
-  else bar.querySelectorAll('.cat-pill').forEach((a) => {
-    const on = !!hc.active && a.dataset.cat === hc.active.slug;
+  const pub = published();
+  const bar = $('#catBar'), cats = loading() ? [] : View.liveCats(S, pub), keyNow = catKey(cats);
+  if (bar.dataset.k !== keyNow) { bar.dataset.k = keyNow; bar.innerHTML = View.catBar(cats); spy(); catArrows(); }
+  const hs = View.homeSections(S, pub);
+  $('#cardTitle').textContent = hs.topName;
+  fillGrid($('#cardGrid'), hs.top, 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
+  const box = $('#catSecs'), k = loading() ? '' : secsKey(hs.secs);
+  if (box.dataset.k === k) return;
+  box.dataset.k = k;
+  box.innerHTML = loading() ? '' : View.catSecs(hs.secs);
+  drawIn(box);
+}
+// প্রচ্ছদে বিভাগের নাম (উপরের সারি বা বিভাগ কার্ড) চাপলে সেই বিভাগের অংশে নামে।
+// প্রচ্ছদে অংশ না থাকলে (যেমন সর্বশেষ আপডেট) বা অন্য পাতায় থাকলে বিভাগের পাতা খোলে
+const homeTarget = (slug) => (slug === 'top-photocards' ? $('#cards') : document.getElementById(View.secId(slug)));
+const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+function jumpTo(slug, how = smooth()) {
+  const t = slug && homeTarget(slug);
+  if (!t || $('#pageHome').hidden) return false;
+  t.scrollIntoView({ behavior: how, block: 'start' });
+  return true;
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('#catBar a[data-cat], #ctGrid .ct a.ct-go');
+  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const slug = a.dataset.cat || a.closest('.ct').dataset.cat;
+  if (!jumpTo(slug)) return;
+  e.preventDefault();
+  markOn(slug); centerCat(true);
+  spyHold = Date.now() + 900; // মসৃণ নামার সময় মাঝের অংশগুলো সারিতে জ্বলে না
+});
+// পাতা নামার সাথে সাথে উপরের সারিতে এখনকার বিভাগ জ্বলে থাকে
+let spyHold = 0, spyRaf = 0;
+function markOn(slug) {
+  let changed = false;
+  $('#catBar').querySelectorAll('.cat-pill').forEach((a) => {
+    const on = a.dataset.cat === slug;
+    if (a.classList.contains('on') !== on) changed = true;
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
   });
-  $('#cardTitle').textContent = hc.active ? hc.active.name : 'ফটোকার্ড';
-  $('#cardCount').textContent = loading() || hc.auto ? '' : bn(hc.list.length) + 'টি';
-  fillGrid($('#cardGrid'), hc.list.slice(0, shown.n), 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
-  $('#cardMore').innerHTML = loading() ? '' : View.moreBtn(hc.active, hc.list.length, shown.n);
+  return changed;
 }
-// "আরও দেখুন": আগের কার্ডগুলো যেমন আছে থাকে, শুধু নতুন ৪টি যোগ হয়; ছবি আঁকা হয় চোখের সামনে এলে
-$('#cardMore').addEventListener('click', (e) => {
-  const a = e.target.closest('[data-more]');
-  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  const hc = View.homeCards(S, published(), catParam());
-  const from = shown.n;
-  shown.n = Math.min(hc.list.length, from + View.STEP);
-  const add = hc.list.slice(from, shown.n);
-  const grid = $('#cardGrid');
-  grid.insertAdjacentHTML('beforeend', add.map(cardHTML).join(''));
-  add.forEach((c) => { const el = grid.querySelector(`.pc[data-id="${CSS.escape(c.id)}"]`); if (el) drawCard(el.querySelector('canvas'), c); });
-  $('#cardMore').innerHTML = View.moreBtn(hc.active, hc.list.length, shown.n);
-  const next = $('#cardMore [data-more]');
-  if (next) next.focus({ preventScroll: true });
-});
-$('#catBar').addEventListener('click', (e) => {
-  const a = e.target.closest('a[data-cat]');
-  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  const url = new URL(a.href, location.href);
-  history.replaceState(null, '', url.pathname + url.search);
-  renderCards();
-  centerCat(true);
-  setMeta(View.meta(S, 'home'));
-  // বার এখন পাতার একদম উপরে, কার্ড নিচে; তাই বেছে নেওয়া বিভাগের কার্ডে নিয়ে যাই
-  const cards = $('#cards');
-  if (cards.getBoundingClientRect().top > innerHeight * 0.4 || cards.getBoundingClientRect().bottom < 0)
-    cards.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-});
+function spy() {
+  if ($('#pageHome').hidden || Date.now() < spyHold) return;
+  const line = innerHeight * 0.35;
+  let cur = '';
+  $('#catBar').querySelectorAll('a[data-cat]').forEach((a) => {
+    const t = homeTarget(a.dataset.cat);
+    if (!t) return;
+    const r = t.getBoundingClientRect();
+    if (r.top <= line && r.bottom > line) cur = a.dataset.cat;
+  });
+  if (markOn(cur) && cur) centerCat(true);
+}
+addEventListener('scroll', () => { cancelAnimationFrame(spyRaf); spyRaf = requestAnimationFrame(spy); }, { passive: true });
 // বেছে নেওয়া বোতাম মাঝখানে আসে, তাই দুই পাশের বিভাগও দেখা যায়
 // নিজের মসৃণ স্ক্রল: সব ফোনে একই রকম, ধীরে থামে
 let glide = 0;
+// left সংখ্যা বা ফাংশন; ফাংশন হলে প্রতি ধাপে আবার মাপে (ফন্ট এসে বোতাম চওড়া হলেও ঠিক জায়গায় থামে)
 function glideTo(bar, left, ms = 420) {
   cancelAnimationFrame(glide);
-  const from = bar.scrollLeft, to = Math.max(0, Math.min(left, bar.scrollWidth - bar.clientWidth)), t0 = performance.now();
-  if (Math.abs(to - from) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) { bar.scrollLeft = to; return; }
+  const goal = () => Math.max(0, Math.min(typeof left === 'function' ? left() : left, bar.scrollWidth - bar.clientWidth));
+  const from = bar.scrollLeft, t0 = performance.now();
+  if (Math.abs(goal() - from) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) { bar.scrollLeft = goal(); return; }
   const ease = (t) => 1 - Math.pow(1 - t, 3);
   const step = (now) => {
     const t = Math.min(1, (now - t0) / ms);
-    bar.scrollLeft = from + (to - from) * ease(t);
+    bar.scrollLeft = from + (goal() - from) * ease(t);
     if (t < 1) glide = requestAnimationFrame(step);
   };
   glide = requestAnimationFrame(step);
 }
 function centerCat(smooth) {
+  catArrows(); // তীর দেখা দিলে বার সরু হয়, তাই আগে মাপটা ঠিক করি
   const bar = $('#catBar'), on = $('#catBar .cat-pill.on');
   if (on) {
-    const b = bar.getBoundingClientRect(), o = on.getBoundingClientRect();
-    const left = bar.scrollLeft + (o.left - b.left) - (b.width - o.width) / 2;
-    if (smooth) glideTo(bar, left); else bar.scrollLeft = left;
+    const where = () => { const b = bar.getBoundingClientRect(), o = on.getBoundingClientRect(); return bar.scrollLeft + (o.left - b.left) - (b.width - o.width) / 2; };
+    if (smooth) glideTo(bar, where); else bar.scrollLeft = where();
   }
   catArrows();
 }
@@ -316,20 +339,40 @@ function catArrows() {
 let arrowRaf = 0;
 $('#catBar').addEventListener('scroll', () => { cancelAnimationFrame(arrowRaf); arrowRaf = requestAnimationFrame(catArrows); }, { passive: true });
 addEventListener('resize', () => catArrows());
-document.fonts?.ready.then(() => centerCat(false));
+document.fonts?.ready.then(() => ($('#catBar .cat-pill.on') ? centerCat(false) : catArrows())); // ফন্ট এলে বোতামের মাপ বদলায়
 const catStep = (dir) => { const bar = $('#catBar'); glideTo(bar, bar.scrollLeft + dir * bar.clientWidth * 0.7, 480); };
 $('#catPrev').onclick = () => catStep(-1);
 $('#catNext').onclick = () => catStep(1);
 
 /* বিভাগ পাতা */
+// নতুনটা আগে; প্রথমে ১২টি, "আরও দেখুন" চাপলে আরও ৪টি করে
+let secShown = { slug: null, n: View.PAGE };
+const secList = (slug) => { const cb = View.catBySlug(S, slug); return cb ? View.catCards(cb, published()) : []; };
 function renderSection(slug) {
   const cb = View.catBySlug(S, slug), cat = cb && cb.name;
-  const list = cb ? View.catCards(cb, published()) : [];
+  const list = secList(slug);
+  if (secShown.slug !== slug) secShown = { slug, n: View.PAGE };
   $('#secCrumb').textContent = cat || 'বিভাগ';
   $('#secTitle').textContent = cat || 'বিভাগ পাওয়া যায়নি';
   $('#secCount').textContent = S.mode === 'loading' ? '' : bn(list.length) + 'টি সংবাদ';
-  fillGrid($('#secGrid'), list, 'এই বিভাগে এখনো কোনো সংবাদ প্রকাশ হয়নি');
+  fillGrid($('#secGrid'), list.slice(0, secShown.n), 'এই বিভাগে এখনো কোনো সংবাদ প্রকাশ হয়নি');
+  $('#secMore').innerHTML = loading() ? '' : View.moreBtn(list.length, secShown.n);
 }
+// আগের কার্ডগুলো যেমন আছে থাকে, শুধু নতুন ৪টি যোগ হয়
+$('#secMore').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-more]')) return;
+  const [page, slug] = sitePage();
+  if (page !== 'section') return;
+  if (secShown.slug !== slug) secShown = { slug, n: View.PAGE };
+  const list = secList(slug), from = secShown.n;
+  secShown.n = Math.min(list.length, from + View.STEP);
+  const add = list.slice(from, secShown.n), grid = $('#secGrid');
+  grid.insertAdjacentHTML('beforeend', add.map(cardHTML).join(''));
+  add.forEach((c) => { const el = grid.querySelector(`.pc[data-id="${CSS.escape(c.id)}"]`); if (el) drawCard(el.querySelector('canvas'), c); });
+  $('#secMore').innerHTML = View.moreBtn(list.length, secShown.n);
+  const next = $('#secMore [data-more]');
+  if (next) next.focus({ preventScroll: true });
+});
 
 /* সর্বশেষ কলাম ব্রেকিং অংশের সমান লম্বা: যতগুলো পুরো আঁটে ততগুলো দেখাই */
 const wide = matchMedia('(min-width: 761px)');
@@ -378,6 +421,7 @@ function renderSearch(raw) {
   $('#secTitle').textContent = q ? `“${q}” খোঁজার ফল` : 'সংবাদ খুঁজুন';
   const list = View.search(published(), q);
   $('#secCount').textContent = q && !loading() ? bn(list.length) + 'টি সংবাদ' : '';
+  $('#secMore').innerHTML = '';
   if (!q) { $('#secGrid').innerHTML = '<div class="empty">উপরের বক্সে কিছু লিখে খুঁজুন</div>'; return; }
   fillGrid($('#secGrid'), list, 'এই শব্দে কোনো সংবাদ পাওয়া যায়নি');
 }
@@ -444,8 +488,10 @@ function siteRender() {
     });
     if (page === 'home') {
       drawHero(View.heroCard(published()));
-      $('#catBar').dataset.k = catKey(View.homeCards(S, published(), catParam()).cats); // সার্ভারের আঁকা বার, আবার আঁকার দরকার নেই
-      centerCat(false);
+      $('#catBar').dataset.k = catKey(View.liveCats(S, published())); // সার্ভারের আঁকা অংশ, আবার আঁকার দরকার নেই
+      $('#catSecs').dataset.k = secsKey(View.homeSections(S, published()).secs);
+      catArrows();
+      legacyCat();
       $('#adTop').dataset.k = View.ad('top', S.settings);
       $('#ctGrid').dataset.k = View.catTiles(S);
       $('#adMid').dataset.k = View.ad('mid', S.settings);
@@ -463,7 +509,7 @@ function siteRender() {
   $('#catStrip').hidden = page !== 'home';
   $('#pageSection').hidden = page !== 'section' && page !== 'search';
   $('#pageNews').hidden = page !== 'news';
-  if (page === 'home') { renderHome(); if (stripWas) requestAnimationFrame(() => centerCat(false)); } // লুকানো অবস্থায় মাপ শূন্য ছিল
+  if (page === 'home') { renderHome(); legacyCat(); if (stripWas) requestAnimationFrame(() => { catArrows(); spy(); }); } // লুকানো অবস্থায় মাপ শূন্য ছিল
   if (page === 'section') renderSection(arg);
   if (page === 'search') renderSearch(arg);
   if (page === 'news') renderNews(arg);

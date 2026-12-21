@@ -178,15 +178,14 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     h = fill(h, 'videoGrid', View.videos(st.videos));
     h = fill(h, 'adTop', View.ad('top', s));
     h = fill(h, 'adMid', View.ad('mid', s));
-    // বিভাগ বোতাম; ?cat=slug দিয়ে শেয়ার করা লিংকে সেই বিভাগের কার্ডই প্রথমে আসে
-    const hc = View.homeCards(st, pub, cat);
-    h = fill(h, 'catBar', View.catBar(hc.cats, hc.active));
+    // উপরের বিভাগ সারি, শীর্ষ ফটোকার্ড ৪টি, তারপর প্রতিটা বিভাগ আলাদা অংশে
+    const hs = View.homeSections(st, pub);
+    h = fill(h, 'catBar', View.catBar(View.liveCats(st, pub)));
     h = fill(h, 'ctGrid', View.catTiles(st, true));
     h = hidden(h, 'catTiles', !View.catTiles(st));
-    h = fill(h, 'cardTitle', esc(hc.active ? hc.active.name : 'ফটোকার্ড'));
-    h = fill(h, 'cardCount', hc.auto ? '' : bn(hc.list.length) + 'টি');
-    h = fill(h, 'cardGrid', hc.list.slice(0, View.PAGE).map((c) => View.card(c, true)).join('') || View.empty('এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
-    h = fill(h, 'cardMore', View.moreBtn(hc.active, hc.list.length, View.PAGE));
+    h = fill(h, 'cardTitle', esc(hs.topName));
+    h = fill(h, 'cardGrid', hs.top.map((c) => View.card(c, true)).join('') || View.empty('এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
+    h = fill(h, 'catSecs', View.catSecs(hs.secs, true));
     const heroImg = top ? safeImg(top.image) : st.lead && safeImg(st.lead.image);
     if (heroImg) preloadImg = preloadFor(heroImg, '(max-width: 820px) 100vw, 760px');
     jsonld = [
@@ -207,7 +206,8 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     h = fill(h, 'secCrumb', esc(cat));
     h = fill(h, 'secTitle', esc(cat));
     h = fill(h, 'secCount', bn(list.length) + 'টি সংবাদ');
-    h = fill(h, 'secGrid', list.map((c) => View.card(c, true)).join('') || View.empty('এই বিভাগে এখনো কোনো সংবাদ প্রকাশ হয়নি'));
+    h = fill(h, 'secGrid', list.slice(0, View.PAGE).map((c) => View.card(c, true)).join('') || View.empty('এই বিভাগে এখনো কোনো সংবাদ প্রকাশ হয়নি'));
+    h = fill(h, 'secMore', View.moreBtn(list.length, View.PAGE));
     jsonld = [crumbs([['প্রচ্ছদ', '/'], [cat, m.path]])];
   } else {
     const d = m.story;

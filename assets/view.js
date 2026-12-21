@@ -10,7 +10,8 @@ const View = (() => {
   const inCat = (c, name) => !!c && (name === c.name || (ALIASES[c.slug] || []).includes(name));
   const catOf = (st, name) => catList(st).find((c) => c.name === name) || catList(st).find((c) => inCat(c, name)) || null;
   const slugOf = (st, name) => (catOf(st, name) || {}).slug;
-  const byDate = (a, b) => ((b.date || '') + b.id).localeCompare((a.date || '') + a.id);
+  // নতুনটা আগে: তারিখ, তারপর পোস্ট করার সময়, তারপর আইডি
+  const byDate = (a, b) => ((b.date || '') + '|' + (b.created_at || '') + '|' + b.id).localeCompare((a.date || '') + '|' + (a.created_at || '') + '|' + a.id);
   const published = (cards) => cards.filter((c) => c.status === 'published').sort(byDate);
   const frameOf = (c) => (FRAMES[c.frame] || FRAMES.crimson).color;
   const paras = (t) => String(t || '').split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean);
@@ -114,23 +115,38 @@ const View = (() => {
   const AUTO_NOTE = { 'top-photocards': 'সবচেয়ে বেশি পড়া ৮টি, নিজে থেকে', 'latest-updates': 'সবচেয়ে নতুন ৮টি, নিজে থেকে' };
   const isAuto = (c) => !!(c && AUTO[c.slug]);
   const catCards = (c, pub) => (AUTO[c.slug] ? AUTO[c.slug](pub) : pub.filter((x) => inCat(c, x.category)));
-  // প্রচ্ছদে প্রথমে ৮টি, "আরও দেখুন" চাপলে ৪টি করে
-  const PAGE = 8, STEP = 4;
+  // প্রচ্ছদে শীর্ষ ফটোকার্ড ৪টি, প্রতিটা বিভাগের ৮টি; বিভাগের পাতায় প্রথমে ১২টি, তারপর ৪টি করে
+  const TOP_N = 4, HOME_N = 8, PAGE = 12, STEP = 4;
   // প্রচ্ছদের বিভাগ বোতাম: শুধু যে বিভাগে অন্তত একটা প্রকাশিত কার্ড আছে
   const liveCats = (st, pub) => catList(st).filter((c) => catCards(c, pub).length);
-  // ?cat=slug থাকলে সেই বিভাগ, না থাকলে বা অচেনা হলে প্রথম বিভাগ
-  function homeCards(st, pub, slug) {
-    const cats = liveCats(st, pub);
-    const active = (slug && cats.find((c) => c.slug === slug)) || cats[0] || null;
-    const list = active ? catCards(active, pub) : pub;
-    return { cats, active, list, auto: isAuto(active) };
+  // প্রচ্ছদের ফটোকার্ড অংশ: প্রথমে শীর্ষ ফটোকার্ড, তারপর প্রতিটা বিভাগ আলাদা শিরোনামে
+  function homeSections(st, pub) {
+    const tc = catList(st).find((c) => c.slug === 'top-photocards');
+    return {
+      topName: tc ? tc.name : 'শীর্ষ ফটোকার্ড',
+      top: AUTO['top-photocards'](pub).slice(0, TOP_N),
+      secs: catList(st).filter((c) => !isAuto(c)).map((c) => ({ cat: c, list: catCards(c, pub) })).filter((x) => x.list.length),
+    };
   }
-  function catBar(cats, active) {
+  const secId = (slug) => 'sec-' + slug;
+  function catSecs(secs, ssr) {
+    return secs.map(({ cat, list }) => `
+      <section class="wrap section cat-sec" id="${secId(cat.slug)}" aria-labelledby="${secId(cat.slug)}-h">
+        <div class="sec-head">
+          <h2 class="sec-title" id="${secId(cat.slug)}-h"><span class="sec-ic">${icon(cat.icon || 'layers', 18)}</span>${esc(cat.name)} <span class="count num">${bn(list.length)}টি</span></h2>
+          <a class="sec-all" href="${path.section(cat.slug)}">সব দেখুন${icon('chevron-right', 16)}</a>
+        </div>
+        <div class="card-grid">${list.slice(0, HOME_N).map((c) => card(c, ssr)).join('')}</div>
+        ${list.length > HOME_N ? `<div class="cat-more-row"><a class="btn cat-more" href="${path.section(cat.slug)}">আরও দেখুন <span class="muted-sm num">(${bn(list.length - HOME_N)}টি আরও)</span>${icon('chevron-right', 16)}</a></div>` : ''}
+      </section>`).join('');
+  }
+  // বিভাগের পাতায় আরও কার্ড থাকলে বোতাম
+  const moreBtn = (total, shown) => (total > shown
+    ? `<button type="button" class="btn cat-more" data-more>আরও দেখুন <span class="muted-sm num">(${bn(total - shown)}টি বাকি)</span>${icon('chevron-down', 16)}</button>` : '');
+  // উপরের বিভাগ সারি: প্রচ্ছদে চাপলে সেই বিভাগের অংশে নামে, অন্য পাতায় বিভাগের পাতা খোলে
+  function catBar(cats) {
     if (!cats.length) return '';
-    return cats.map((c, i) => {
-      const on = active && c.slug === active.slug;
-      return `<a class="cat-pill${on ? ' on' : ''}" href="${i ? '/?cat=' + encodeURIComponent(c.slug) : '/'}" data-cat="${esc(c.slug)}"${on ? ' aria-current="true"' : ''}><span class="cat-ic">${icon(c.icon || 'layers', 16)}</span><span>${esc(c.name)}</span></a>`;
-    }).join('');
+    return cats.map((c) => `<a class="cat-pill" href="${path.section(c.slug)}" data-cat="${esc(c.slug)}"><span class="cat-ic">${icon(c.icon || 'layers', 16)}</span><span>${esc(c.name)}</span></a>`).join('');
   }
   // প্রচ্ছদের বিভাগ কার্ড (প্রথম বিজ্ঞাপনের পরে): নিজে থেকে চলা দুটো বাদে সব বিভাগ
   const fbOk = (u) => /^https:\/\/([a-z0-9-]+\.)*(facebook\.com|fb\.com|fb\.me)(\/[^\s"'<>]*)?$/i.test(u || '');
@@ -138,11 +154,11 @@ const View = (() => {
   function catTiles(st, ssr) {
     return catList(st).filter((c) => !isAuto(c)).map((c, i) => {
       const img = safeImg(c.image);
-      return `<article class="ct">
+      return `<article class="ct" data-cat="${esc(c.slug)}">
         <div class="ct-body">
           <span class="ct-no num">${bn(String(i + 1).padStart(2, '0'))}</span>
           <span class="ct-ic">${icon(c.icon || 'layers', 22)}</span>
-          <h3 class="ct-name"><a href="${path.section(c.slug)}">${esc(c.name)}</a></h3>
+          <h3 class="ct-name"><a class="ct-go" href="${path.section(c.slug)}">${esc(c.name)}</a></h3>
           ${c.blurb ? `<p class="ct-blurb">${esc(c.blurb)}</p>` : ''}
           ${fbOk(c.fb_url) ? `<a class="ct-fb" href="${esc(c.fb_url)}" target="_blank" rel="noopener" aria-label="${esc((c.fb_name || c.name) + ', ফেসবুকে খুলবে')}"><span class="ct-fb-ic">${FB_MARK}</span><span class="ct-fb-t">${esc(c.fb_name || 'ফেসবুক পেজ')}</span></a>` : ''}
         </div>
@@ -150,9 +166,6 @@ const View = (() => {
       </article>`;
     }).join('');
   }
-  // আরও কার্ড থাকলে বোতাম। জাভাস্ক্রিপ্ট ছাড়া (আর সার্চ ইঞ্জিনের কাছে) এটা বিভাগের পাতার লিংক
-  const moreBtn = (active, total, shown) => (active && !isAuto(active) && total > shown
-    ? `<a class="btn cat-more" href="${path.section(active.slug)}" data-more>আরও দেখুন <span class="muted-sm num">(${bn(total - shown)}টি বাকি)</span>${icon('chevron-right', 16)}</a>` : '');
 
   // বিজ্ঞাপনের জায়গা। অ্যাডসেন্স আইডি না থাকলে শুধু খালি জায়গা দেখায়
   const AD_SLOTS = { top: 'প্রথম পাতা, ব্রেকিং নিউজের নিচে', mid: 'প্রথম পাতা, ফটোকার্ডের নিচে', article: 'সংবাদ পাতা, লেখার নিচে', side: 'সংবাদ পাতা, ডান পাশে' };
@@ -332,6 +345,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeCards, catBar, moreBtn, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
+  return { catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeSections, catSecs, secId, catBar, moreBtn, TOP_N, HOME_N, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();
