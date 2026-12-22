@@ -314,7 +314,9 @@ drawer.addEventListener('click', (e) => {
 });
 addEventListener('resize', () => { if (innerWidth > 760) closeDrawer(); });
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('#catBar a[data-cat], #drawerList a[data-cat], #ctGrid .ct a.ct-go');
+  // বিভাগের কার্ডে ফেসবুক বোতাম ছাড়া যেকোনো জায়গায় চাপলে সেই বিভাগে
+  const tile = !e.target.closest('.ct-fb') && e.target.closest('#ctGrid .ct');
+  const a = tile ? tile.querySelector('a.ct-go') : e.target.closest('#catBar a[data-cat], #drawerList a[data-cat]');
   if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const slug = a.dataset.cat || a.closest('.ct').dataset.cat;
   if (!jumpTo(slug)) return;
