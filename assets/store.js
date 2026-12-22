@@ -88,12 +88,11 @@ const SEED = {
   ],
 };
 
-/* ডেটা লেয়ার, তিনটি মোড:
+/* ডেটা লেয়ার, দুটি মোড:
    - supabase: assets/config.js এ Supabase দেওয়া থাকলে সব ডেটা Supabase থেকে আসে (আসল সাইট)
-   - live:     Claude আর্টিফ্যাক্ট হিসেবে চললে আর্টিফ্যাক্টের শেয়ার্ড ডেটাবেস
-   - local:    কোনোটাই না থাকলে ব্রাউজারের localStorage (ডেমো) */
+   - local:    Supabase না থাকলে ব্রাউজারের localStorage (ডেমো); সার্ভার ডেটা পাঠালে সেটাই থাকে */
 const Live = (() => {
-  let db = null, assets = null, dl = null, user = null, sb = null;
+  let sb = null;
   let site = null, cards = [], mode = 'loading', canWrite = false, error = '';
   let authUser = null, siteReady = false, me = null;
   const subs = new Set();
@@ -102,11 +101,10 @@ const Live = (() => {
     settings: site?.settings || SEED.settings, ticker: site?.ticker || [], lead: site?.lead || null,
     categories: Array.isArray(site?.categories) ? site.categories : CATEGORIES,
     mostRead: site?.mostRead || [], videos: site?.videos || [], cards,
-    empty: (mode === 'live' && siteReady && !site) || (mode === 'supabase' && siteReady && !site?.hasSettings && !cards.length) });
+    empty: mode === 'supabase' && siteReady && !site?.hasSettings && !cards.length });
   const emit = () => subs.forEach((f) => f(state()));
-  const use = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
 
-  // ডেমো বা আর্টিফ্যাক্ট মোডে একজনই, সব অনুমতিসহ
+  // ডেমো মোডে একজনই, সব অনুমতিসহ
   const LOCAL_ME = { id: 'local', role: 'super', perms: [], name: '', email: '', active: true };
   // ---------- local ----------
   const LOCAL_KEY = 'newscard24:data';
@@ -223,7 +221,6 @@ const Live = (() => {
   async function startSupabase(cfg) {
     if (!window.supabase) await loadScript('/assets/vendor/supabase.js');
     sb = window.supabase.createClient(cfg.supabaseUrl.replace(/\/$/, ''), cfg.supabaseAnonKey);
-    if (pendingTrack) { const p = pendingTrack; pendingTrack = null; track(p.path, p.cardId).then(p.done); }
     await sbAuth();
     await sbLoad();
     sb.auth.onAuthStateChange((event) => {
@@ -261,32 +258,21 @@ const Live = (() => {
     const cfg = sbConfig();
     if (cfg) {
       if (boot) {
-        const later = () => idle(() => ensureFull(false));
+        // সাধারণ পাঠকের পাতা সার্ভারের ডেটাতেই সম্পূর্ণ; লাইভ আপডেটের লাইব্রেরি পাতা লোডের কয়েক সেকেন্ড পরে,
+        // যাতে প্রথম দেখা আর প্রথম চাপ দ্রুত থাকে। যে পাতায় পুরো ডেটা লাগে সেখানে ensureFull() সাথে সাথে ডাকে
+        const later = () => setTimeout(() => idle(() => ensureFull(false)), 6000);
         if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
         return;
       }
       try { return await initSupabase(cfg); }
       catch (e) { mode = 'error'; error = 'Supabase চালু করা যায়নি'; siteReady = true; emit(); return; }
     }
-    [db, assets, dl, user] = await Promise.all([use('db'), use('assets'), use('downloads'), use('user')]);
-    if (!db) return toLocal();
-    mode = 'live';
-    const w = user ? await user.can('data.write').catch(() => null) : null;
-    canWrite = w !== false;
-    const slow = setTimeout(() => { if (!siteReady) { mode = 'slow'; emit(); } }, 10000);
-    db.doc('site/main').onSnapshot((s) => {
-      site = s.exists ? s.data() : null;
-      if (!s.metadata.fromCache) { siteReady = true; clearTimeout(slow); if (mode === 'slow') mode = 'live'; }
-      emit();
-    }, () => { clearTimeout(slow); mode = 'error'; emit(); });
-    db.collection('cards').onSnapshot((q) => {
-      cards = q.docs.map((d) => ({ ...d.data(), id: d.id }));
-      emit();
-    }, () => {});
+    // Supabase নেই: সার্ভার পাতার সাথে আসল ডেটা পাঠালে সেটাই দেখাই (শুধু পড়া), নাহলে ডেমো
+    if (boot) { siteReady = true; return; }
+    toLocal();
   }
 
   // ---------- লেখা ----------
-  const strip = (c) => { const { id, ...rest } = c; return rest; };
   async function sbSaveSite(patch) {
     if (patch.settings) sbOk(await sb.from('settings').upsert({ id: 1, ...patch.settings }));
     if (patch.lead) sbOk(await sb.from('lead_story').upsert(leadToRow(patch.lead)));
@@ -310,8 +296,7 @@ const Live = (() => {
     emit();
     if (mode === 'local') return persistLocal();
     if (mode === 'supabase') return queue(() => sbSaveSite(patch)).then(() => true, onWriteError);
-    const body = structuredClone(site);
-    return queue(() => Promise.all([db.doc('site/main').set(body), ...renamed.map((c) => db.collection('cards').doc(c.id).set(strip(c)))])).then(() => true, onWriteError);
+    return onWriteError();
   }
   // ---------- পাঠক গোনা ----------
   // ব্রাউজারে একটা এলোমেলো আইডি; নাম, ইমেইল বা IP কিছুই নয়
@@ -336,19 +321,22 @@ const Live = (() => {
     try { localStorage.setItem('nc_seen', JSON.stringify(seen)); } catch {}
     return fresh;
   }
-  let pendingTrack = null;
+  // Supabase লাইব্রেরি (২২০KB) পাঠকের পাতায় অনেক পরে আসে; পাঠক গোনার ছোট কাজ সরাসরি REST দিয়ে, লাইব্রেরি ছাড়াই
+  function rpcFetch(fn, args, keepalive = false) {
+    const cfg = sbConfig();
+    if (!cfg) return Promise.resolve(null);
+    return fetch(cfg.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive,
+      headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  }
   // পাতা খোলা লেখে; ফেরত দেয় সারির আইডি, পরে পড়ার সময় পাঠাতে
   function track(path, cardId) {
     if (isBot()) return Promise.resolve(null);
-    // সার্ভারের ডেটা দিয়ে পাতা খোলে, Supabase সংযোগ একটু পরে তৈরি হয়; তখন পাঠাই
-    if (mode === 'supabase' && !sb) {
-      if (pendingTrack) pendingTrack.done(null);
-      return new Promise((done) => { pendingTrack = { path, cardId, done }; });
-    }
     const bump = !!cardId && cardId !== 'lead' && firstReadSoon(cardId);
     if (mode === 'supabase') {
-      return Promise.resolve().then(() => sb.rpc('track_view', { p_visitor: visitorId(), p_path: path, p_card: cardId || null, p_bump: bump }))
-        .then((r) => (r && !r.error && typeof r.data === 'number' ? r.data : null), () => null);
+      const args = { p_visitor: visitorId(), p_path: path, p_card: cardId || null, p_bump: bump };
+      const call = sb ? Promise.resolve().then(() => sb.rpc('track_view', args)).then((r) => (r && !r.error ? r.data : null), () => null) : rpcFetch('track_view', args);
+      return call.then((d) => (typeof d === 'number' ? d : null));
     }
     const c = bump && cards.find((x) => x.id === cardId && x.status === 'published');
     if (c) { c.views = (c.views || 0) + 1; if (mode === 'local') persistLocal(); }
@@ -356,15 +344,10 @@ const Live = (() => {
   }
   // পাতা বন্ধ হওয়ার মুহূর্তেও পৌঁছায় (keepalive)
   function trackTime(id, seconds, leaving) {
-    if (!id || mode !== 'supabase' || !sb) return;
+    if (!id || mode !== 'supabase') return;
     const args = { p_id: id, p_visitor: visitorId(), p_seconds: Math.max(0, Math.min(1800, Math.round(seconds))) };
-    const cfg = sbConfig();
-    if (leaving && cfg) {
-      fetch(cfg.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/track_time', { method: 'POST', keepalive: true,
-        headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify(args) }).catch(() => {});
-      return;
-    }
+    // পাতা বন্ধের মুহূর্তে বা লাইব্রেরি আসার আগে: সরাসরি REST (keepalive)
+    if (leaving || !sb) { rpcFetch('track_time', args, leaving); return; }
     Promise.resolve().then(() => sb.rpc('track_time', args)).catch(() => {});
   }
   // অ্যাডমিনের অ্যানালিটিক্স: শুধু Supabase মোডে, শুধু অ্যাডমিন
@@ -418,13 +401,13 @@ const Live = (() => {
     emit();
     if (mode === 'local') return persistLocal();
     if (mode === 'supabase') return sb.from('cards').upsert(toRow(card)).then(sbOk).then(() => true, onWriteError);
-    return db.collection('cards').doc(card.id).set(strip(card)).then(() => true, onWriteError);
+    return onWriteError();
   }
   async function deleteCard(id) {
     cards = cards.filter((c) => c.id !== id); emit();
     if (mode === 'local') return persistLocal();
     if (mode === 'supabase') return sb.from('cards').delete().eq('id', id).then(sbOk).then(() => true, onWriteError);
-    return db.collection('cards').doc(id).delete().then(() => true, onWriteError);
+    return onWriteError();
   }
   async function resetDemo() {
     const s = structuredClone(SEED);
@@ -438,10 +421,7 @@ const Live = (() => {
         await sbLoad();
         return true;
       }
-      await Promise.all(cards.filter((c) => !list.some((x) => x.id === c.id)).map((c) => db.collection('cards').doc(c.id).delete()));
-      await Promise.all(list.map((c) => db.collection('cards').doc(c.id).set(strip(c))));
-      await queue(() => db.doc('site/main').set(s));
-      return true;
+      return onWriteError();
     } catch (e) { return onWriteError(e); }
   }
   function onWriteError(e) {
@@ -479,7 +459,7 @@ const Live = (() => {
     await sbAuth(); await sbLoad();
   }
 
-  /* ছবি: Supabase স্টোরেজ, আর্টিফ্যাক্টের ফাইল স্টোর, নাহলে ডেটা URL */
+  /* ছবি: Supabase স্টোরেজ, নাহলে (ডেমো) ডেটা URL */
   async function uploadImage(dataURL, { folder = 'cards' } = {}) {
     const blob = await (await fetch(dataURL)).blob();
     if (mode === 'supabase') {
@@ -488,21 +468,14 @@ const Live = (() => {
       sbOk(await sb.storage.from('images').upload(path, blob, { contentType: png ? 'image/png' : 'image/jpeg', cacheControl: '31536000' }));
       return sb.storage.from('images').getPublicUrl(path).data.publicUrl;
     }
-    if (!assets) return dataURL;
-    const r = await assets.upload(blob);
-    return r.url;
+    return dataURL;
   }
-  const canDownload = () => !db || !!dl;
+  const canDownload = () => true;
   async function download(canvas, name) {
     const filename = (name || 'photocard') + '.png';
     let blob;
     try { blob = await new Promise((res) => canvas.toBlob(res, 'image/png')); } catch (e) { blob = null; }
     if (!blob) { Live.onError?.('এই ছবিটি ডাউনলোড করা যাচ্ছে না'); return; }
-    if (dl) {
-      try { await dl.save({ filename, data: blob }); }
-      catch (e) { if (e?.code !== 'declined') Live.onError?.('ডাউনলোড করা যায়নি'); }
-      return;
-    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = filename; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);

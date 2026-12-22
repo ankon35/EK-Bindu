@@ -16,8 +16,10 @@ function loadImage(src) {
   return p;
 }
 
+// ফন্ট নামা শেষ হলে তবেই সেগুলোর অপেক্ষা; তার আগে ফোনের ফন্টে আঁকা হয়, ফন্ট এলে app.js আবার আঁকে
 let _fontsReady;
 function cardFonts() {
+  if (!window.ncFontsReady) return Promise.resolve();
   _fontsReady ??= Promise.all([
     document.fonts.load('700 60px "Hind Siliguri"', 'বাংলা'),
     document.fonts.load('600 30px "Hind Siliguri"', 'বাংলা'),
@@ -46,12 +48,15 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.fill();
 }
 
-async function renderCard(canvas, card, settings) {
-  canvas.width = CARD; canvas.height = CARD;
+// px: ক্যানভাসের আসল মাপ। গ্রিডে কার্ড ৩০০ পিক্সেলের মতো দেখায়, তাই সেখানে ৫৪০ (চার ভাগের এক ভাগ আঁকার কাজ);
+// আঁকা হয় সবসময় ১০৮০ এর হিসাবে, শুধু স্কেল বদলায়
+async function renderCard(canvas, card, settings, px = CARD) {
+  canvas.width = px; canvas.height = px;
   const ctx = canvas.getContext('2d');
+  ctx.setTransform(px / CARD, 0, 0, px / CARD, 0, 0);
   const frame = (FRAMES[card.frame] || FRAMES.crimson).color;
   const onFrame = card.frame === 'amber' ? '#1a1206' : '#fff';  // হলুদের উপর গাঢ় লেখা
-  const [img] = await Promise.all([loadImage(typeof View !== 'undefined' ? View.best(safeImg(card.image)) : safeImg(card.image)), cardFonts()]);
+  const [img] = await Promise.all([loadImage(typeof View !== 'undefined' ? View.best(safeImg(card.image), px < CARD ? 640 : CARD) : safeImg(card.image)), cardFonts()]);
 
   const SIDE = 24;          // বাম পাশের রঙিন ফ্রেম
   const PHOTO_H = 620;

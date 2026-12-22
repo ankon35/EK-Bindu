@@ -79,7 +79,7 @@ function tickerSpeed() {
   if (!set) return;
   run.style.animationDuration = Math.max(20, Math.round(set.offsetWidth / 45)) + 's';
 }
-document.fonts?.ready.then(tickerSpeed); // বাংলা ফন্ট এলে লেখা চওড়া হয়, তাই আবার মাপি
+fontsIn(tickerSpeed); // বাংলা ফন্ট এলে লেখা চওড়া হয়, তাই আবার মাপি
 
 // লোগো আর ট্যাবের আইকন: অ্যাডমিন থেকে আপলোড করা থাকলে সেটা, না হলে সাইটের নিজের
 function applyBrand() {
@@ -159,10 +159,15 @@ const SK = {
       <aside class="story-side"><div><div class="col-head">${skl(40, 'sk-line')}</div><span class="sk sk-square"></span></div></aside></div></div>`,
 };
 
+// ওয়েব ফন্ট পাতা লোডের পরে আসে (index.html): স্টাইলশিট আসার পর ফন্টগুলো নামা শেষ হলে
+function fontsIn(f) { Promise.resolve(window.ncFonts).then(() => new Promise((r) => requestAnimationFrame(r))).then(() => document.fonts?.ready).then(f, f); }
 const cardHTML = (c) => View.card(c, Live.canDownload());
 // ছবি লোড হয়ে ক্যানভাসে আঁকা শেষ না হওয়া পর্যন্ত ঝিলমিল
 // ১০৮০ পিক্সেলের ক্যানভাস আঁকা ভারী কাজ, তাই স্ক্রিনের কাছে এলে তবেই আঁকি
 const drawLater = new WeakMap();
+// ফন্ট আসার আগে আঁকা ক্যানভাস: ফন্ট এলে একবার আবার আঁকি (মাপ বদলায় না, পাতা নড়ে না)
+const painted = new Map();
+Promise.resolve(window.ncFonts).then(() => painted.forEach((card, cv) => { if (cv.isConnected) renderCard(cv, card, S.settings, 540); }) || painted.clear(), () => {});
 const drawObs = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => entries.forEach((e) => {
   if (!e.isIntersecting) return;
   drawObs.unobserve(e.target);
@@ -172,15 +177,15 @@ const drawObs = 'IntersectionObserver' in window ? new IntersectionObserver((ent
 }), { rootMargin: '400px 0px' }) : null;
 function drawCard(canvas, card) {
   const box = canvas.parentElement;
-  box.classList.add('sk');
-  const paint = () => Promise.resolve(renderCard(canvas, card, S.settings)).finally(() => box.classList.remove('sk'));
+  // ঝিলমিল শুধু আঁকার সময়: স্ক্রিনের বাইরের ৪০টা কার্ড একসাথে ঝিলমিল করলে ফোনের প্রসেসর সারাক্ষণ ব্যস্ত থাকে
+  const paint = () => { box.classList.add('sk'); if (!window.ncFontsReady) painted.set(canvas, card); return Promise.resolve(renderCard(canvas, card, S.settings, 540)).finally(() => box.classList.remove('sk')); };
   if (!drawObs) return paint();
   drawLater.set(canvas, paint);
   drawObs.observe(canvas);
 }
 function fillGrid(grid, list, emptyText) {
   if (loading()) { grid.innerHTML = SK.cards(grid.id === 'secGrid' ? 8 : 4); return; }
-  if (!list.length) { grid.innerHTML = `<div class="empty">${S.mode === 'error' ? esc(S.error || 'ডেটা আনা যায়নি') : S.mode === 'slow' ? 'ডেটা এখনো পৌঁছায়নি, একটু পরে দেখুন' : emptyText}</div>`; return; }
+  if (!list.length) { grid.innerHTML = `<div class="empty">${S.mode === 'error' ? esc(S.error || 'ডেটা আনা যায়নি') : emptyText}</div>`; return; }
   grid.innerHTML = list.map(cardHTML).join('');
   grid.querySelectorAll('.pc').forEach((el) => {
     const card = S.cards.find((c) => c.id === el.dataset.id);
@@ -195,10 +200,24 @@ $('#site').addEventListener('click', (e) => {
   const card = art && S.cards.find((c) => c.id === art.dataset.id);
   if (!card) return;
   if (btn.matches('[data-copy]')) copyText(card.headline, btn, true);
-  else Live.download(art.querySelector('canvas'), 'photocard-' + card.id);
+  else {
+    // দেখানো ক্যানভাস ছোট মাপের; ডাউনলোডের জন্য আসল ছবিতে পুরো ১০৮০ মাপে আবার আঁকি
+    const full = document.createElement('canvas');
+    Promise.resolve(window.ncFontsNow && ncFontsNow()).then(() => renderCard(full, card, S.settings)).then(() => Live.download(full, 'photocard-' + card.id));
+  }
 });
 
 /* প্রচ্ছদ */
+function setK(el, html) { if (el.dataset.k === html) return false; el.dataset.k = html; el.innerHTML = html; return true; }
+// সার্ভারের আঁকা প্রচ্ছদ: ব্রাউজারের একই অংশের লেখা মনে রাখি, যাতে পরে ডেটা এলে বদল না থাকলে ছোঁয়া না হয়
+function homeKeys() {
+  const pub = published(), top = View.heroCard(pub);
+  $('#leadStory').dataset.k = top ? View.hero(top) : View.lead(S.lead);
+  $('#latestList').dataset.k = View.latest(pub, false, top && top.id);
+  $('#heroMore').dataset.k = View.heroMore(pub, top && top.id);
+  $('#videoGrid').dataset.k = View.videos(S.videos);
+  $('#cardGrid').dataset.k = View.homeSections(S, pub).top.map(cardHTML).join('');
+}
 function renderHome() {
   renderCards();
   setAd($('#adTop'), loading() ? '' : View.ad('top', S.settings));
@@ -207,6 +226,7 @@ function renderHome() {
   if ($('#ctGrid').dataset.k !== tiles) { $('#ctGrid').dataset.k = tiles; $('#ctGrid').innerHTML = tiles; }
   $('#catTiles').hidden = !tiles;
   if (loading()) {
+    ['leadStory', 'latestList', 'heroMore', 'videoGrid'].forEach((id) => delete $('#' + id).dataset.k);
     $('#leadStory').innerHTML = SK.lead();
     $('#latestList').innerHTML = SK.latest();
     $('#heroMore').innerHTML = '';
@@ -216,11 +236,11 @@ function renderHome() {
   $('#homeH1').textContent = `${S.settings.name}${S.settings.suffix}: ${S.settings.about}`;
   const pub = published();
   const top = View.heroCard(pub);
-  $('#leadStory').innerHTML = top ? View.hero(top) : View.lead(S.lead);
-  drawHero(top);
-  $('#latestList').innerHTML = View.latest(pub, false, top && top.id);
-  $('#heroMore').innerHTML = View.heroMore(pub, top && top.id);
-  $('#videoGrid').innerHTML = View.videos(S.videos);
+  // একই লেখা আবার বসালে ছবি নতুন করে লোড হয় আর পাতা নড়ে, তাই বদল থাকলেই শুধু
+  if (setK($('#leadStory'), top ? View.hero(top) : View.lead(S.lead))) drawHero(top);
+  setK($('#latestList'), View.latest(pub, false, top && top.id));
+  setK($('#heroMore'), View.heroMore(pub, top && top.id));
+  setK($('#videoGrid'), View.videos(S.videos));
   $('#videoSec').hidden = !S.videos.length; // ভিডিও না থাকলে পুরো অংশ লুকানো, যোগ হলেই দেখায়
 }
 // ছবি ছাড়া ব্রেকিং কার্ডে বড় জায়গায় ফটোকার্ডটাই দেখাই
@@ -250,7 +270,8 @@ function renderCards() {
   if (bar.dataset.k !== keyNow) { bar.dataset.k = keyNow; bar.innerHTML = View.catBar(cats); spy(); catArrows(); }
   const hs = View.homeSections(S, pub);
   $('#cardTitle').textContent = hs.topName;
-  fillGrid($('#cardGrid'), hs.top, 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি');
+  const gk = loading() ? '' : hs.top.map(cardHTML).join('');
+  if (!gk || $('#cardGrid').dataset.k !== gk) { $('#cardGrid').dataset.k = gk; fillGrid($('#cardGrid'), hs.top, 'এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'); }
   const box = $('#catSecs'), k = loading() ? '' : secsKey(hs.secs);
   if (box.dataset.k === k) return;
   box.dataset.k = k;
@@ -365,7 +386,7 @@ function catArrows() {
 let arrowRaf = 0;
 $('#catBar').addEventListener('scroll', () => { cancelAnimationFrame(arrowRaf); arrowRaf = requestAnimationFrame(catArrows); }, { passive: true });
 addEventListener('resize', () => catArrows());
-document.fonts?.ready.then(() => ($('#catBar .cat-pill.on') ? centerCat(false) : catArrows())); // ফন্ট এলে বোতামের মাপ বদলায়
+fontsIn(() => ($('#catBar .cat-pill.on') ? centerCat(false) : catArrows())); // ফন্ট এলে বোতামের মাপ বদলায়
 const catStep = (dir) => { const bar = $('#catBar'); glideTo(bar, bar.scrollLeft + dir * bar.clientWidth * 0.7, 480); };
 $('#catPrev').onclick = () => catStep(-1);
 $('#catNext').onclick = () => catStep(1);
@@ -413,7 +434,7 @@ let fitQueued = 0;
 const fitSoon = () => { cancelAnimationFrame(fitQueued); fitQueued = requestAnimationFrame(fitLatest); };
 addEventListener('resize', fitSoon);
 addEventListener('load', fitSoon);
-document.fonts?.ready.then(fitSoon);
+fontsIn(fitSoon);
 document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.hero-main')) fitSoon(); }, true);
 
 /* পাঠক গোনা: প্রতিটা পাতা খোলা এক ভিজিট; পাতা সামনে খোলা থাকার সময়টুকুই পড়ার সময় */
@@ -480,7 +501,7 @@ function renderNews(id) {
   const box = $('#story');
   if (loading()) { box.innerHTML = SK.story(); return; }
   const d = id && View.story(S, id);
-  if (!d) { box.innerHTML = View.notFound(); return; }
+  if (!d) { box.innerHTML = View.notFound(published()); return; }
   // সার্ভারের পাঠানো তালিকায় সংবাদের বিস্তারিত থাকে না, তখন পুরো ডেটা আনি
   if (d.card && d.card.body === undefined && !Live.ensureFull()) { box.innerHTML = SK.story(); return; }
   box.innerHTML = View.storyHTML(d, Live.canDownload(), false, S.settings);
@@ -514,6 +535,7 @@ function siteRender() {
     });
     if (page === 'home') {
       drawHero(View.heroCard(published()));
+      homeKeys();
       $('#catBar').dataset.k = catKey(View.liveCats(S, published())); // সার্ভারের আঁকা অংশ, আবার আঁকার দরকার নেই
       $('#catSecs').dataset.k = secsKey(View.homeSections(S, published()).secs);
       catArrows();
@@ -647,7 +669,6 @@ function notices() {
   if (S.mode === 'local') return `<div class="notice">${icon('eye', 16)}ডেমো মোড: পরিবর্তন শুধু এই ব্রাউজারে সেভ থাকে, অন্যরা দেখবে না</div>`;
   if (S.empty && S.canWrite) return `<div class="notice">${icon('file-text', 16)}ডেটাবেস খালি<button class="btn btn-sm btn-primary" id="loadDemo">ডেমো কনটেন্ট লোড করুন</button></div>`;
   if (!S.canWrite) return `<div class="notice">${icon('eye', 16)}আপনার শুধু দেখার অনুমতি আছে। পাবলিশ করতে মালিকের কাছ থেকে Editor অনুমতি নিন</div>`;
-  if (S.mode === 'slow') return `<div class="notice">${icon('clock', 16)}ডেটাবেসের সাথে সংযোগ হচ্ছে…</div>`;
   return '';
 }
 function bindNotices() {
@@ -1895,6 +1916,7 @@ Live.subscribe((st) => {
   if (first) { first = false; return; } // go() এইমাত্র এই অবস্থাই এঁকেছে
   chrome();
   if (isAdmin()) {
+    window.ncFontsNow?.(); // অ্যাডমিনের ফটোকার্ড প্রিভিউ আর ডাউনলোডে আসল ফন্ট লাগে
     // এডিটর খোলা থাকলে লেখা হারাবে না, শুধু সংখ্যা আপডেট
     // এডিটর খোলা থাকলে শুধু অনুমতি বা লোডিং অবস্থা বদলালে নতুন করে আঁকে
     const perm = S.mode + ':' + S.canWrite + ':' + (S.user ? S.user.email : '') + ':' + JSON.stringify(S.me);

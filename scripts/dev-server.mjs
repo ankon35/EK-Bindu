@@ -27,6 +27,12 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   if (p.length > 1 && p.endsWith('/')) { res.writeHead(308, { Location: p.replace(/\/+$/, '') + url.search }); return res.end(); }
+  // Vercel এর ইমেজ সার্ভিস লোকালে নেই: আসল ছবিতেই পাঠিয়ে দিই
+  if (p === '/_vercel/image') {
+    const u = url.searchParams.get('url') || '';
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//.test(u)) { res.writeHead(400); return res.end(); }
+    res.writeHead(302, { Location: u }); return res.end();
+  }
   if (STATIC.test(p)) {
     const file = join(root, normalize(p));
     try {
@@ -38,6 +44,9 @@ createServer(async (req, res) => {
       return res.end(body);
     } catch { /* নিচে 404 পাতা */ }
   }
+  // vercel.json এর redirects
+  const REDIR = { '/index.html': '/', '/home': '/', '/news': '/', '/section': '/' };
+  if (REDIR[p]) { res.writeHead(308, { Location: REDIR[p] }); return res.end(); }
   let m, q;
   if (p === '/') q = 'route=home&cat=' + encodeURIComponent(url.searchParams.get('cat') || '');
   else if ((m = /^\/section\/([^/]+)$/.exec(p))) q = 'route=section&arg=' + encodeURIComponent(m[1]);

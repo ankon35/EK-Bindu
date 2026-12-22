@@ -5,11 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>বুম মাল্টিমিডিয়া টিম</title>
 <!--seo-->
+<script>try { if (localStorage.getItem('nc_wf')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/fonts.css?v=__V__'; l.setAttribute('blocking', 'render'); document.head.appendChild(l); window.ncWF = 1; } } catch (e) {}</script>
 <link rel="icon" href="/favicon.ico?v=__V__" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/img/icon-192.png?v=__V__" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__V__">
-<link rel="preload" href="/assets/fonts/hind-siliguri-bengali-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/fonts/tiro-bangla-bengali-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/base.css?v=__V__">
 <link rel="stylesheet" href="/assets/site.css?v=__V__">
 <link rel="stylesheet" href="/assets/admin.css?v=__V__">
@@ -206,11 +205,34 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <!--data-->
-<script src="/assets/icons.js?v=__V__"></script>
-<script src="/assets/config.js?v=__V__"></script>
-<script src="/assets/store.js?v=__V__"></script>
-<script src="/assets/view.js?v=__V__"></script>
-<script src="/assets/photocard.js?v=__V__"></script>
-<script src="/assets/app.js?v=__V__"></script>
+<script>
+// ওয়েব ফন্ট (প্রায় ৪০০KB) প্রথম দেখায় পাতা আটকে রাখে না: পাতা লোডের কিছু পরে পেছনে নামে, এই পাতায় ফোনের
+// নিজের বাংলা ফন্টই থাকে (font-display: optional, তাই লেখা হঠাৎ সরে যায় না)। পরের পাতা থেকে ফন্ট ক্যাশে থাকে
+// বলে শুরু থেকেই দেখা যায় (<head> এর স্ক্রিপ্ট)। ncFonts: ফন্ট নামা শেষ; ফটোকার্ডের ক্যানভাস তখন আবার আঁকা হয়
+(function () {
+  var go, started = false;
+  window.ncFonts = new Promise(function (done) {
+    go = function () {
+      if (started) return; started = true;
+      var faces = ['400 16px "Hind Siliguri"', '500 16px "Hind Siliguri"', '600 16px "Hind Siliguri"', '700 16px "Hind Siliguri"', '400 16px "Tiro Bangla"'];
+      var fin = function () { window.ncFontsReady = true; try { localStorage.setItem('nc_wf', '1'); } catch (e) {} done(); };
+      var loadAll = function () { Promise.all(faces.map(function (f) { return document.fonts.load(f, 'বাংলা'); })).then(fin, fin); };
+      if (window.ncWF) return loadAll();
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/fonts.css?v=__V__';
+      l.onload = loadAll; l.onerror = function () { done(); };
+      document.head.appendChild(l);
+    };
+  });
+  window.ncFontsNow = function () { go(); return window.ncFonts; };
+  var later = function () { setTimeout(go, 2500); };
+  if (window.ncWF) go(); else if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
+})();
+</script>
+<script src="/assets/icons.js?v=__V__" defer></script>
+<script src="/assets/config.js?v=__V__" defer></script>
+<script src="/assets/store.js?v=__V__" defer></script>
+<script src="/assets/view.js?v=__V__" defer></script>
+<script src="/assets/photocard.js?v=__V__" defer></script>
+<script src="/assets/app.js?v=__V__" defer></script>
 </body>
 </html>

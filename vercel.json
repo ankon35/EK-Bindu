@@ -6,50 +6,193 @@
   "outputDirectory": "dist",
   "trailingSlash": false,
   "functions": {
-    "api/*.js": { "includeFiles": "{index.html,assets/icons.js,assets/store.js,assets/view.js}" }
+    "api/*.js": {
+      "includeFiles": "{index.html,assets/icons.js,assets/store.js,assets/view.js,assets/base.css,assets/site.css}"
+    }
   },
+  "images": {
+    "sizes": [
+      256,
+      384,
+      640,
+      828,
+      1080
+    ],
+    "qualities": [
+      70
+    ],
+    "formats": [
+      "image/avif",
+      "image/webp"
+    ],
+    "minimumCacheTTL": 2678400,
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "^[a-z0-9-]+\\.supabase\\.co$",
+        "pathname": "^/storage/v1/object/public/.*$"
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/home",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/news",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/section",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/category/:slug",
+      "destination": "/section/:slug",
+      "permanent": true
+    },
+    {
+      "source": "/News/:id",
+      "destination": "/news/:id",
+      "permanent": true
+    }
+  ],
   "rewrites": [
-    { "source": "/", "destination": "/api/render?route=home" },
-    { "source": "/section/:slug", "destination": "/api/render?route=section&arg=:slug" },
-    { "source": "/news/:id", "destination": "/api/render?route=news&arg=:id" },
-    { "source": "/admin", "destination": "/api/render?route=admin" },
-    { "source": "/search", "destination": "/api/render?route=search" },
-    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
-    { "source": "/ads.txt", "destination": "/api/ads" },
-    { "source": "/((?!api/).*)", "destination": "/api/render?route=404" }
+    {
+      "source": "/",
+      "destination": "/api/render?route=home"
+    },
+    {
+      "source": "/section/:slug",
+      "destination": "/api/render?route=section&arg=:slug"
+    },
+    {
+      "source": "/news/:id",
+      "destination": "/api/render?route=news&arg=:id"
+    },
+    {
+      "source": "/admin",
+      "destination": "/api/render?route=admin"
+    },
+    {
+      "source": "/search",
+      "destination": "/api/render?route=search"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/ads.txt",
+      "destination": "/api/ads"
+    },
+    {
+      "source": "/((?!api/|_vercel/).*)",
+      "destination": "/api/render?route=404"
+    }
   ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        }
       ]
     },
     {
       "source": "/admin",
-      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     },
     {
       "source": "/assets/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
     },
     {
       "source": "/assets/(.*)",
-      "has": [{ "type": "query", "key": "v" }],
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     },
     {
       "source": "/assets/fonts/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     },
     {
       "source": "/img/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=2592000" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, stale-while-revalidate=2592000"
+        }
+      ]
     },
     {
       "source": "/(favicon.ico|favicon.svg|apple-touch-icon.png)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
     }
   ]
 }

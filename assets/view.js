@@ -26,20 +26,36 @@ const View = (() => {
   const LOCAL = { bus: [810, 1080], office: [868, 600], flower: [640, 427], heritage: [512, 384], market: [512, 480], tourism: [640, 427] };
   const localName = (src) => { const m = /^\/img\/([a-z0-9-]+)\.jpg$/.exec(src); return m && LOCAL[m[1]] ? m[1] : null; };
   const IMG_IN = `onload="this.classList.add('in')" onerror="this.classList.add('in','bad')"`;
+  // Supabase এ আপলোড করা ছবি পুরো মাপে (গড়ে ২০০KB) আসে। Vercel এর ইমেজ সার্ভিস দরকারি চওড়ায় ছোট করে
+  // WebP/AVIF বানিয়ে পাঠায় (vercel.json এর images; চওড়াগুলো সেখানকার sizes এর সাথে মিলতে হবে)
+  const SB_IMG = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/[^\s"'<>()\\]+$/;
+  const IMG_W = [256, 384, 640, 828, 1080];
+  const opt = (src, w) => (SB_IMG.test(src || '') ? `/_vercel/image?url=${encodeURIComponent(src)}&w=${w}&q=70` : src);
+  // <img> আর <link rel=preload> দুটোতে হুবহু একই srcset লাগে, না হলে ছবি দুবার নামে
+  function imgSet(src, size = 'full') {
+    const n = localName(src);
+    if (n) return { src, w: LOCAL[n][0], h: LOCAL[n][1], type: 'image/webp',
+      set: size === 'thumb' ? `/img/${n}-200.webp 200w, /img/${n}-480.webp 480w` : `/img/${n}-480.webp 480w, /img/${n}.webp ${LOCAL[n][0]}w` };
+    if (SB_IMG.test(src || '')) {
+      const ws = size === 'thumb' ? [256, 384] : IMG_W;
+      return { src: opt(src, size === 'thumb' ? 256 : 640), set: ws.map((w) => `${opt(src, w)} ${w}w`).join(', ') };
+    }
+    return { src };
+  }
   // ssr: সার্ভারের HTML এ ছবি শুরু থেকেই দেখা যায় (in), জাভাস্ক্রিপ্টের অপেক্ষা নেই
   function pic(src, { alt = '', size = 'full', sizes = '100vw', eager = false, high = false, ssr = false } = {}) {
-    const n = localName(src);
+    const m = imgSet(src, size);
     const attrs = `alt="${esc(alt)}"${eager ? '' : ' loading="lazy"'}${high ? ' fetchpriority="high"' : ''} decoding="async" class="${ssr ? 'in' : ''}" ${IMG_IN}`;
-    if (!n) return `<img src="${esc(src)}" ${attrs}>`;
-    const [w, h] = LOCAL[n];
-    const set = size === 'thumb' ? `/img/${n}-200.webp 200w, /img/${n}-480.webp 480w` : `/img/${n}-480.webp 480w, /img/${n}.webp ${w}w`;
-    return `<picture><source type="image/webp" srcset="${set}" sizes="${sizes}"><img src="${src}" width="${w}" height="${h}" ${attrs}></picture>`;
+    if (m.type) return `<picture><source type="${m.type}" srcset="${m.set}" sizes="${sizes}"><img src="${m.src}" width="${m.w}" height="${m.h}" ${attrs}></picture>`;
+    if (m.set) return `<img src="${esc(m.src)}" srcset="${esc(m.set)}" sizes="${sizes}" ${attrs}>`;
+    return `<img src="${esc(src)}" ${attrs}>`;
   }
-  // ক্যানভাসে আঁকার জন্য একই মাপের ছোট WebP
-  const best = (src) => { const n = localName(src); return n ? `/img/${n}.webp` : src; };
+  // ক্যানভাসে আঁকার ছবি: ছোট ক্যানভাসে ছোট ছবি; পুরো ১০৮০ মাপে (ডাউনলোড) আসল ছবিই
+  const best = (src, w = 1080) => { const n = localName(src); return n ? `/img/${n}.webp` : w < 1080 ? opt(src, w) : src; };
   // বড় ছবির পেছনে একই ছবি ঝাপসা করে: লম্বাটে ছবি পুরোটা দেখানোর সময় দুই পাশের ফাঁকা জায়গা ভরে
-  const cssUrl = (u) => String(u).replace(/["'()\\\s<>&]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
-  const backdrop = (src) => { const n = localName(src); const u = n ? `/img/${n}-200.webp` : src; return `<span class="lm-bg" aria-hidden="true" style="background-image:url(${cssUrl(u)})"></span>`; };
+  const cssUrl = (u) => String(u).replace(/["'()\\\s<>]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
+  const backdropSrc = (src) => { const n = localName(src); return n ? `/img/${n}-200.webp` : opt(src, 256); };
+  const backdrop = (src) => { const u = backdropSrc(src); return `<span class="lm-bg" aria-hidden="true" style="background-image:url(${cssUrl(u).replace(/&/g, '&amp;')})"></span>`; };
   // অ্যাডমিন থেকে আপলোড করা লোগো; না থাকলে '' (তখন সাইটের নিজের লোগো)
   // নামের শেষ শব্দ লাল (Ekbindu + News)। আলাদা suffix দেওয়া থাকলে সেটাই লাল অংশ
   const brandParts = (s) => {
@@ -80,7 +96,7 @@ const View = (() => {
     const img = safeImg(l.image);
     return `
       <a class="lead-link" href="/news/lead">
-        <div class="lead-media">${img ? backdrop(img) + pic(img, { alt: l.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr }) : ''}</div>
+        <div class="lead-media">${img ? backdrop(img) + pic(img, { alt: l.title, eager: true, high: true, sizes: '(max-width: 820px) calc(100vw - 32px), 760px', ssr }) : ''}</div>
         <div class="lead-body">
           <div class="kicker"><b>${esc(l.category)}</b>${l.label ? `<span>${esc(l.label)}</span>` : ''}<span>আপডেট ${esc(l.updated)}</span></div>
           <h2 class="lead-title">${esc(l.title)}</h2>
@@ -94,7 +110,7 @@ const View = (() => {
   function hero(c, ssr) {
     const img = safeImg(c.image);
     const media = img
-      ? backdrop(img) + pic(img, { alt: c.headline, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 760px', ssr })
+      ? backdrop(img) + pic(img, { alt: c.headline, eager: true, high: true, sizes: '(max-width: 820px) calc(100vw - 32px), 760px', ssr })
       : `<span class="hero-pc" style="--fr:${frameOf(c)}"><canvas aria-hidden="true"></canvas></span>`;
     return `
       <a class="lead-link" href="${path.news(c.id)}">
@@ -264,7 +280,10 @@ const View = (() => {
     return `<span class="tk-set">${one}</span><span class="tk-set" aria-hidden="true">${one.replace(/<a /g, '<a tabindex="-1" ')}</span>`;
   }
   const empty = (text) => `<div class="empty">${text}</div>`;
-  const notFound = () => `<div class="empty"><h1 class="nf-title">পাতাটি পাওয়া যায়নি</h1>সংবাদটি সরানো হয়েছে বা ঠিকানা ভুল। <a href="/">প্রচ্ছদে ফিরুন</a></div>`;
+  // ভাঙা বা পুরোনো লিংকে এলে পাঠক আটকে যান না: খোঁজার ঘর আর সবচেয়ে নতুন কয়েকটা সংবাদ
+  const notFound = (pub = []) => `<div class="empty nf"><h1 class="nf-title">পাতাটি পাওয়া যায়নি</h1>সংবাদটি সরানো হয়েছে বা ঠিকানা ভুল। <a href="/">প্রচ্ছদে ফিরুন</a> অথবা খুঁজে দেখুন।
+    <form class="nf-search" action="/search" method="get" role="search"><input type="search" name="q" placeholder="সংবাদ খুঁজুন" aria-label="সংবাদ খুঁজুন" maxlength="100"><button class="btn" type="submit">খুঁজুন</button></form>
+    ${pub.length ? `<h2 class="nf-sub">সর্বশেষ সংবাদ</h2><ul class="nf-list">${pub.slice(0, 6).map((c) => `<li><a href="${path.news(c.id)}">${esc(c.headline)}</a></li>`).join('')}</ul>` : ''}</div>`;
 
   // একটা সংবাদের সব তথ্য, সংবাদ পাতা আর মেটা ট্যাগ দুই জায়গায় লাগে
   function story(st, id) {
@@ -296,7 +315,7 @@ const View = (() => {
           ${card && readLabel(card) ? `<span class="num">${readLabel(card)}</span>` : ''}
           <span class="actions"><button class="btn btn-ghost btn-sm" data-copy-title>${icon('copy', 16)}শিরোনাম কপি</button></span>
         </div>
-        ${d.img ? `<figure>${backdrop(d.img)}${pic(d.img, { alt: d.title, eager: true, high: true, sizes: '(max-width: 820px) 100vw, 720px', ssr })}</figure>` : ''}
+        ${d.img ? `<figure>${backdrop(d.img)}${pic(d.img, { alt: d.title, eager: true, high: true, sizes: '(max-width: 820px) calc(100vw - 32px), 720px', ssr })}</figure>` : ''}
         <div class="story-body">${body || '<p class="story-note">এই সংবাদের বিস্তারিত শিগগিরই যোগ হবে।</p>'}</div>
         ${ad('article', s)}
       </article>
@@ -348,6 +367,6 @@ const View = (() => {
     return { title: `${d.title} | ${brand}`, path: path.news(d.id), story: d, description: clip(d.lede || paras(d.body)[0] || d.by || d.title) };
   }
 
-  return { drawerList, catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeSections, catSecs, secId, catBar, moreBtn, TOP_N, HOME_N, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
+  return { drawerList, catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeSections, catSecs, secId, catBar, moreBtn, TOP_N, HOME_N, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgSet, backdropSrc, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
     ticker, empty, notFound, story, storyHTML, search, meta };
 })();

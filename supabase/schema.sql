@@ -452,16 +452,8 @@ revoke all on function public.change_admin_password(text, text) from public, ano
 grant execute on function public.change_admin_password(text, text) to authenticated;
 
 -- পাঠক একটা সংবাদ খুললে পড়ার সংখ্যা এক বাড়ে। শুধু প্রকাশিত কার্ডে, আর কিছু বদলায় না
-create or replace function public.bump_view(card_id text)
-returns void
-language sql
-security definer
-set search_path = public
-as $$
-  update public.cards set views = views + 1 where id = card_id and status = 'published';
-$$;
-revoke all on function public.bump_view(text) from public;
-grant execute on function public.bump_view(text) to anon, authenticated;
+-- পুরোনো bump_view আর ব্যবহার হয় না (track_view ই পড়ার সংখ্যা বাড়ায়); যে কেউ সীমা ছাড়া ডাকতে পারত, তাই সরানো
+drop function if exists public.bump_view(text);
 
 -- ── অ্যানালিটিক্স: পাতা দেখা, পড়ার সময়, অ্যাডমিন সারাংশ ──
 -- ---------- অ্যানালিটিক্স ----------
@@ -480,6 +472,35 @@ alter table public.page_views enable row level security;
 revoke all on public.page_views from anon, authenticated;
 
 -- পাতা খোলা লেখা। সংবাদ হলে আর bump সত্য হলে কার্ডের পড়ার সংখ্যাও এক বাড়ে
+-- ── অপব্যবহার ঠেকানো: পাঠক গোনার ফাংশন যে কেউ ডাকতে পারে, তাই এক মিনিটে কতবার তার সীমা ──
+-- rate_hits এ শুধু চাবি থাকে: পাঠকের এলোমেলো আইডি, আর IP এর এক দিকের হ্যাশ (গোপন লবণ দিয়ে; আসল IP কোথাও রাখা হয় না)।
+-- ১৫ মিনিটের পুরোনো সারি নিজে থেকে মুছে যায়
+create table if not exists public.rate_hits (k text not null, at timestamptz not null default now());
+create index if not exists rate_hits_k_at_idx on public.rate_hits (k, at);
+alter table public.rate_hits enable row level security;
+revoke all on public.rate_hits from anon, authenticated;
+create table if not exists public.app_secret (id int primary key default 1 check (id = 1), salt text not null default replace(gen_random_uuid()::text, '-', ''));
+insert into public.app_secret default values on conflict (id) do nothing;
+alter table public.app_secret enable row level security;
+revoke all on public.app_secret from anon, authenticated;
+
+create or replace function public.rate_ok(p_key text, p_max int, p_win interval)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare n int;
+begin
+  if random() < 0.02 then delete from public.rate_hits where at < now() - interval '15 minutes'; end if;
+  select count(*) into n from public.rate_hits where k = p_key and at > now() - p_win;
+  if n >= p_max then return false; end if;
+  insert into public.rate_hits (k) values (p_key);
+  return true;
+end;
+$$;
+revoke all on function public.rate_ok(text, int, interval) from public, anon, authenticated;
+
 create or replace function public.track_view(p_visitor text, p_path text, p_card text, p_bump boolean)
 returns bigint
 language plpgsql
@@ -488,12 +509,22 @@ set search_path = public
 as $$
 declare
   new_id bigint;
-  card text := case when p_card = 'lead' or exists (select 1 from public.cards where id = p_card and status = 'published') then p_card end;
+  card text;
+  hdr json := nullif(current_setting('request.headers', true), '')::json;
+  ip text := coalesce(hdr->>'cf-connecting-ip', hdr->>'x-real-ip', nullif(trim(split_part(coalesce(hdr->>'x-forwarded-for', ''), ',', 1)), ''));
 begin
-  insert into public.page_views (visitor, path, card_id) values (p_visitor, left(p_path, 300), card) returning id into new_id;
-  if p_bump and card is not null and card <> 'lead' then
+  -- ব্রাউজারের আইডি আর পাতার ঠিকানা ঠিক আকারের না হলে কিছুই লেখা হয় না
+  if p_visitor is null or p_visitor !~ '^[A-Za-z0-9-]{8,64}$' or p_path is null or left(p_path, 1) <> '/' then return null; end if;
+  -- একই IP থেকে মিনিটে ৩০০ (অনেকে এক মোবাইল নেটওয়ার্কের একই IP তে থাকেন), একই ব্রাউজার থেকে মিনিটে ৩০
+  if ip is not null and not public.rate_ok('ip:' || md5(ip || (select salt from public.app_secret where id = 1)), 300, interval '1 minute') then return null; end if;
+  if not public.rate_ok('v:' || p_visitor, 30, interval '1 minute') then return null; end if;
+  card := case when p_card = 'lead' or exists (select 1 from public.cards where id = p_card and status = 'published') then p_card end;
+  -- একই ব্রাউজারে একই সংবাদ ৬ ঘণ্টায় একবারই "পড়া" বাড়ায় (ব্রাউজারের হিসাব মুছে দিলেও)
+  if p_bump and card is not null and card <> 'lead'
+     and not exists (select 1 from public.page_views where card_id = card and visitor = p_visitor and at > now() - interval '6 hours') then
     update public.cards set views = views + 1 where id = card;
   end if;
+  insert into public.page_views (visitor, path, card_id) values (p_visitor, left(p_path, 300), card) returning id into new_id;
   return new_id;
 end;
 $$;

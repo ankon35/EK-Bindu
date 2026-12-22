@@ -8,7 +8,21 @@ const send = (res, status, html, headers = {}) => {
   res.end(html);
 };
 
+// একই IP থেকে খুব ঘন ঘন অনুরোধ (ক্যাশ এড়াতে এলোমেলো ?query দিয়ে) এলে ফাংশন আর ডেটাবেস বাঁচাতে 429।
+// সাধারণ পাঠকের পাতা CDN ক্যাশ থেকে যায়, এখানে আসেই না; তাই সীমাটা শুধু অস্বাভাবিক ট্রাফিকে লাগে
+const WINDOW = 60e3, LIMIT = 120, hits = new Map();
+function limited(req) {
+  const ip = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  if (!ip) return false;
+  const now = Date.now();
+  if (hits.size > 5000) for (const [k, v] of hits) if (now - v.at > WINDOW) hits.delete(k);
+  const h = hits.get(ip);
+  if (!h || now - h.at > WINDOW) { hits.set(ip, { at: now, n: 1 }); return false; }
+  return ++h.n > LIMIT;
+}
+
 export default async function handler(req, res) {
+  if (limited(req)) return send(res, 429, '<!DOCTYPE html><html lang="bn"><meta charset="utf-8"><title>একটু পরে চেষ্টা করুন</title><p>অনেক বেশি অনুরোধ এসেছে, এক মিনিট পরে আবার চেষ্টা করুন।</p>', { 'Retry-After': '60', 'Cache-Control': 'no-store' });
   const url = new URL(req.url, 'http://x');
   const route = url.searchParams.get('route') || 'home';
   const arg = url.searchParams.get('arg') || null;

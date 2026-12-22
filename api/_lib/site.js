@@ -16,12 +16,15 @@ for (const f of ['assets/icons.js', 'assets/store.js', 'assets/view.js']) vm.run
 export const { View, esc, bn, bnDate, safeImg, SEED } = vm.runInContext('({ View, esc, bn, bnDate, safeImg, SEED })', ctx);
 
 const TEMPLATE = read('index.html');
+// সাইটের দুই স্টাইলশিট HTML এর ভেতরেই: আলাদা ফাইলের জন্য অপেক্ষা না করে প্রথম পাতা আঁকা শুরু হয় (ফোনে ১-২ সেকেন্ড বাঁচে)
+const mini = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*([{};])\s*/g, '$1').replace(/;}/g, '}').trim();
+const INLINE_CSS = mini(read('assets/base.css') + '\n' + read('assets/site.css')).replace(/url\(fonts\//g, 'url(/assets/fonts/');
 const VERSION = (process.env.VERCEL_GIT_COMMIT_SHA || 'dev').slice(0, 8);
 
 /* ---------- ডেটা ---------- */
 const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SB_KEY = process.env.SUPABASE_ANON_KEY || '';
-const CARD_COLS = 'id,status,category,frame,breaking,trending,headline,tagline,body,image,date,shares,views,updated_at';
+const CARD_COLS = 'id,status,category,frame,breaking,trending,headline,tagline,body,image,date,shares,views,updated_at,created_at';
 
 async function sbGet(q) {
   const r = await fetch(`${SB_URL}/rest/v1/${q}`, {
@@ -41,7 +44,8 @@ export async function loadData() {
     sbGet('lead_story?select=*&id=eq.1'),
     sbGet('ticker_items?select=text&order=position'),
     sbGet('videos?select=yt_id,title,duration&order=position'),
-    sbGet(`cards?select=${CARD_COLS}&status=eq.published&order=date.desc,id.desc&limit=500`),
+    sbGet(`cards?select=${CARD_COLS}&status=eq.published&order=date.desc,id.desc&limit=500`)
+      .catch(() => sbGet(`cards?select=${CARD_COLS.replace(',created_at', '')}&status=eq.published&order=date.desc,id.desc&limit=500`)), // পুরোনো ডেটাবেসে created_at নেই
     sbGet('categories?select=name,slug,icon,blurb,image,fb_name,fb_url&order=position').catch(() => sbGet('categories?select=name,slug,icon&order=position')).catch(() => null), // পুরোনো ডেটাবেসে টেবিল না থাকলে শুরুর বিভাগ
   ]);
   const raw = { settings: settings[0] || null, lead: lead[0] || null, ticker, videos, cards, categories };
@@ -105,13 +109,23 @@ function headTags({ title, description, canonical, robots, og, jsonld, preloadIm
   return t.join('\n');
 }
 
-// LCP ছবি আগেভাগে আনার জন্য, <picture> এর মতো একই srcset
+// LCP ছবি আগেভাগে আনার জন্য, <picture>/<img> এর মতো একই srcset
 function preloadFor(src, sizes) {
-  const m = /^\/img\/([a-z0-9-]+)\.jpg$/.exec(src || '');
-  const meta = src && View.imgMeta(src);
-  if (!m || !meta) return src ? `<link rel="preload" as="image" href="${esc(src)}" fetchpriority="high">` : '';
-  return `<link rel="preload" as="image" type="image/webp" imagesrcset="/img/${m[1]}-480.webp 480w, /img/${m[1]}.webp ${meta.w}w" imagesizes="${sizes}" fetchpriority="high">`;
+  if (!src) return '';
+  const m = View.imgSet(src);
+  if (!m.set) return `<link rel="preload" as="image" href="${esc(src)}" fetchpriority="high">`;
+  // ঝাপসা পটভূমিও প্রথম পর্দার বড় অংশ জুড়ে থাকে, তাই সেটাও আগে
+  const bg = View.backdropSrc(src);
+  return `<link rel="preload" as="image"${m.type ? ` type="${m.type}"` : ''} imagesrcset="${esc(m.set)}" imagesizes="${sizes}" fetchpriority="high">`
+    + (bg ? `\n<link rel="preload" as="image" href="${esc(bg)}" fetchpriority="high">` : '');
 }
+
+// প্রকাশের পুরো সময় (সময় অঞ্চলসহ), সার্চ ইঞ্জিন আর Google News এটাই চায়: পোস্ট করার সময়, না থাকলে তারিখের ঢাকার মাঝরাত
+const pubTime = (d) => {
+  const c = d.card;
+  if (c && c.created_at && String(c.created_at).slice(0, 10) === d.date) return new Date(c.created_at).toISOString();
+  return d.date ? d.date + 'T00:00:00+06:00' : undefined;
+};
 
 /* ---------- পাতা ---------- */
 export function renderPage({ raw, page, arg, base, cat = '' }) {
@@ -130,7 +144,8 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: base + url })) });
 
   // অ্যাডমিনের স্টাইল সাইটের পাতায় লাগে না, রেন্ডার আটকায়
-  let h = TEMPLATE.replaceAll('__V__', VERSION).replace(/<link rel="stylesheet" href="\/assets\/admin\.css[^>]*>\n/, '');
+  let h = TEMPLATE.replaceAll('__V__', VERSION).replace(/<link rel="stylesheet" href="\/assets\/admin\.css[^>]*>\n/, '')
+    .replace(/<link rel="stylesheet" href="\/assets\/base\.css[^>]*>\n<link rel="stylesheet" href="\/assets\/site\.css[^>]*>/, () => `<style>${INLINE_CSS}</style>`);
   h = h.replace(/<title>[^<]*<\/title>/, `<title>${esc(m.title)}</title>`);
   // অ্যাডমিন থেকে আপলোড করা লোগো: হেডার, ফুটার, ট্যাবের আইকন সব জায়গায়
   const logo = View.logoSrc(s);
@@ -167,7 +182,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
 
   let jsonld = [], og = { type: 'website', site: brand, image: base + '/img/og-default.jpg', w: 1200, h: 630 }, preloadImg = '';
   if (status === 404) {
-    h = fill(h, 'story', View.notFound());
+    h = fill(h, 'story', View.notFound(pub));
     og = null;
   } else if (page === 'home') {
     h = fill(h, 'homeH1', esc(`${brand}: ${s.about}`));
@@ -188,7 +203,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     h = fill(h, 'cardGrid', hs.top.map((c) => View.card(c, true)).join('') || View.empty('এখনো কোনো ফটোকার্ড প্রকাশ হয়নি'));
     h = fill(h, 'catSecs', View.catSecs(hs.secs, true));
     const heroImg = top ? safeImg(top.image) : st.lead && safeImg(st.lead.image);
-    if (heroImg) preloadImg = preloadFor(heroImg, '(max-width: 820px) 100vw, 760px');
+    if (heroImg) preloadImg = preloadFor(heroImg, '(max-width: 820px) calc(100vw - 32px), 760px');
     jsonld = [
       { '@context': 'https://schema.org', '@type': 'WebSite', '@id': base + '/#website', name: brand, url: base + '/', inLanguage: 'bn', description: s.about, publisher: { '@id': base + '/#org' } },
       { '@context': 'https://schema.org', ...org },
@@ -216,12 +231,12 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     const img = d.img ? abs(base, d.img) : base + '/img/og-default.jpg';
     const im = d.img && View.imgMeta(d.img);
     og = { type: 'article', site: brand, image: img, w: d.img ? im?.w : 1200, h: d.img ? im?.h : 630, section: d.cat,
-      published: d.date || undefined, modified: d.updated || (d.id === 'lead' ? st.lead.updated_at : undefined) };
-    if (d.img) preloadImg = preloadFor(d.img, '(max-width: 820px) 100vw, 720px');
+      published: pubTime(d), modified: d.updated || (d.id === 'lead' ? st.lead.updated_at : undefined) };
+    if (d.img) preloadImg = preloadFor(d.img, '(max-width: 820px) calc(100vw - 32px), 720px');
     const article = { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: d.title.slice(0, 110), inLanguage: 'bn',
       mainEntityOfPage: base + m.path, url: base + m.path, image: [img], articleSection: d.cat, description: m.description,
       author: { '@id': base + '/#org', ...org }, publisher: { '@id': base + '/#org', ...org } };
-    if (d.date) article.datePublished = d.date;
+    if (og.published) article.datePublished = og.published;
     if (og.modified) article.dateModified = og.modified;
     jsonld = [article, crumbs([['প্রচ্ছদ', '/'], ...(d.slug ? [[d.cat, View.path.section(d.slug)]] : []), [d.title, m.path]])];
   }
@@ -271,8 +286,18 @@ export function sitemapXml(raw, base) {
     const slug = cb.slug, list = View.catCards(cb, pub);
     if (list.length) urls.push({ loc: View.path.section(slug), lastmod: list.reduce((a, c) => (day(c.updated_at) > a ? day(c.updated_at) : a), '') });
   }
-  for (const c of pub) urls.push({ loc: View.path.news(c.id), lastmod: day(c.updated_at) || c.date });
-  const x = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-    .map((u) => `  <url><loc>${x(base + u.loc)}</loc>${u.lastmod ? `<lastmod>${x(u.lastmod)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`;
+  // ছবি (Google ছবি খোঁজে আসে) আর গত দুই দিনের সংবাদের Google News তথ্য
+  const brand = st.settings.name + st.settings.suffix;
+  const recent = Date.now() - 2 * 864e5;
+  for (const c of pub) {
+    const img = safeImg(c.image);
+    const when = c.created_at ? new Date(c.created_at) : new Date(c.date + 'T00:00:00+06:00');
+    urls.push({ loc: View.path.news(c.id), lastmod: day(c.updated_at) || c.date,
+      image: img ? abs(base, img) : '', news: when.getTime() >= recent ? { at: when.toISOString(), title: c.headline } : null });
+  }
+  const x = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n${urls
+    .map((u) => `  <url><loc>${x(base + u.loc)}</loc>${u.lastmod ? `<lastmod>${x(u.lastmod)}</lastmod>` : ''}`
+      + (u.news ? `<news:news><news:publication><news:name>${x(brand)}</news:name><news:language>bn</news:language></news:publication><news:publication_date>${x(u.news.at)}</news:publication_date><news:title>${x(u.news.title)}</news:title></news:news>` : '')
+      + (u.image ? `<image:image><image:loc>${x(u.image)}</image:loc></image:image>` : '') + '</url>').join('\n')}\n</urlset>\n`;
 }
