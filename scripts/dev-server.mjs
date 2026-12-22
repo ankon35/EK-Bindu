@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 const root = process.cwd();
 const { default: render } = await import(join(root, 'api/render.js'));
 const { default: sitemap } = await import(join(root, 'api/sitemap.js'));
+const { default: feed } = await import(join(root, 'api/feed.js'));
 const { default: adsTxt } = await import(join(root, 'api/ads.js'));
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
@@ -45,7 +46,7 @@ createServer(async (req, res) => {
     } catch { /* নিচে 404 পাতা */ }
   }
   // vercel.json এর redirects
-  const REDIR = { '/index.html': '/', '/home': '/', '/news': '/', '/section': '/' };
+  const REDIR = { '/index.html': '/', '/home': '/', '/news': '/', '/section': '/', '/about-us': '/about', '/privacy-policy': '/policy', '/privacy': '/policy', '/terms': '/policy', '/rss': '/feed.xml', '/feed': '/feed.xml' };
   if (REDIR[p]) { res.writeHead(308, { Location: REDIR[p] }); return res.end(); }
   let m, q;
   if (p === '/') q = 'route=home&cat=' + encodeURIComponent(url.searchParams.get('cat') || '');
@@ -54,6 +55,8 @@ createServer(async (req, res) => {
   else if (p === '/admin') q = 'route=admin';
   else if (p === '/search') q = 'route=search&q=' + encodeURIComponent(url.searchParams.get('q') || '');
   else if (p === '/sitemap.xml') { req.url = '/api/sitemap'; return sitemap(req, res); }
+  else if (p === '/about' || p === '/policy') q = 'route=info&arg=' + p.slice(1);
+  else if (p === '/feed.xml' || p === '/llms.txt' || p === '/llms-full.txt') { req.url = '/api/feed?type=' + (p === '/feed.xml' ? 'rss' : p.slice(1, -4)); return feed(req, res); }
   else if (p === '/ads.txt') { req.url = '/api/ads'; return adsTxt(req, res); }
   else q = 'route=404';
   req.url = '/api/render?' + q;

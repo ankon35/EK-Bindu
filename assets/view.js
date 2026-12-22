@@ -21,6 +21,8 @@ const View = (() => {
     section: (slug) => '/section/' + slug,
     news: (id) => '/news/' + encodeURIComponent(id),
   };
+  // সাইটের তথ্য পাতা (ফুটারে লিংক)
+  const INFO = { about: 'আমাদের সম্পর্কে', policy: 'নীতিমালা' };
 
   // সাইটের নিজের ছবির মাপ আর WebP সংস্করণ (img/ ফোল্ডারে আছে)
   const LOCAL = { bus: [810, 1080], office: [868, 600], flower: [640, 427], heritage: [512, 384], market: [512, 480], tourism: [640, 427] };
@@ -285,6 +287,37 @@ const View = (() => {
     <form class="nf-search" action="/search" method="get" role="search"><input type="search" name="q" placeholder="সংবাদ খুঁজুন" aria-label="সংবাদ খুঁজুন" maxlength="100"><button class="btn" type="submit">খুঁজুন</button></form>
     ${pub.length ? `<h2 class="nf-sub">সর্বশেষ সংবাদ</h2><ul class="nf-list">${pub.slice(0, 6).map((c) => `<li><a href="${path.news(c.id)}">${esc(c.headline)}</a></li>`).join('')}</ul>` : ''}</div>`;
 
+  // আমাদের সম্পর্কে / নীতিমালা: লেখা সাইট সেটিং (নাম, পরিচয়, ঠিকানা, সম্পাদক, পেজ) থেকে বানানো,
+  // তাই অ্যাডমিনে সেটিং বদলালে এখানেও বদলায়
+  function infoHTML(st, which) {
+    const s = st.settings, brand = esc(s.name + s.suffix), pages = socialList(s);
+    const sec = (h, ...ps) => `<h2>${h}</h2>${ps.map((x) => `<p>${x}</p>`).join('')}`;
+    const contact = [s.location && `ঠিকানা: ${esc(s.location)}`, pages.length && `ফেসবুক: ${pages.map((x) => `<a href="${esc(x.url)}" rel="noopener" target="_blank">${esc(x.name)}</a>`).join(', ')}`].filter(Boolean).join('<br>');
+    let body;
+    if (which === 'about') {
+      const cats = catList(st).map((c) => esc(c.name || c)).filter(Boolean);
+      body = sec('আমরা কারা', `${brand} একটি বাংলা অনলাইন সংবাদমাধ্যম। ${esc(s.about)}। দেশ, রাজনীতি, অর্থনীতি, আন্তর্জাতিক আর মানুষের গল্প আমরা ছোট ও স্পষ্ট ভাষায়, যাচাই করে পাঠকের কাছে পৌঁছাই।`)
+        + sec('আমরা যা করি', `প্রতিটি গুরুত্বপূর্ণ সংবাদের সাথে আমরা একটি <b>ফটোকার্ড</b> বানাই: এক নজরে পড়া যায়, সহজে শেয়ার করা যায়। পাঠক যেকোনো ফটোকার্ড বিনামূল্যে ডাউনলোড করে সূত্র উল্লেখ করে শেয়ার করতে পারেন।`
+          + (cats.length ? ` আমাদের বিভাগগুলো: ${cats.join(', ')}।` : ''))
+        + sec('সম্পাদকীয় অঙ্গীকার', 'আমরা নির্ভরযোগ্য সূত্র ছাড়া সংবাদ প্রকাশ করি না। মতামত আর সংবাদ আলাদা রাখি। কোনো ভুল ধরা পড়লে দ্রুত সংশোধন করি এবং প্রয়োজনে তা উল্লেখ করি। বিস্তারিত পড়ুন আমাদের <a href="/policy">নীতিমালায়</a>।')
+        + (s.editor || s.owners ? `<h2>দায়িত্বে</h2><dl class="info-dl">${credits(s)}</dl>` : '')
+        + (contact ? sec('যোগাযোগ', contact) : '');
+    } else {
+      body = sec('এক নজরে', `এই পাতায় ${brand} কীভাবে সংবাদ প্রকাশ করে, পাঠকের কোন তথ্য সংগ্রহ হয় আর সাইটের কনটেন্ট কীভাবে ব্যবহার করা যায় তা লেখা আছে। সাইট ব্যবহার করলে আপনি এই নীতিমালায় সম্মত বলে ধরা হবে।`)
+        + sec('সম্পাদকীয় নীতি', 'প্রতিটি সংবাদ প্রকাশের আগে সম্পাদনা টিম তথ্য ও সূত্র যাচাই করে। গুজব, বিদ্বেষ বা কারও সম্মানহানি করে এমন কিছু আমরা প্রকাশ করি না। ভুল তথ্য চোখে পড়লে আমাদের জানান; যাচাই করে সংশোধন করা হবে।')
+        + sec('গোপনীয়তা ও তথ্য সংগ্রহ', 'সাইট দেখতে কোনো অ্যাকাউন্ট লাগে না, আমরা আপনার নাম, ফোন নম্বর বা ইমেইল চাই না। কোন পাতা কতবার পড়া হয়েছে তা বোঝার জন্য একটি এলোমেলো পরিচয় নম্বর আপনার ব্রাউজারে রাখা হয়; এতে আপনাকে ব্যক্তিগতভাবে চেনা যায় না। অপব্যবহার ঠেকাতে IP ঠিকানা সরাসরি নয়, এনক্রিপ্ট করা রূপে অল্প সময়ের জন্য রাখা হয়।',
+          'সাইট দ্রুত দেখাতে ব্রাউজারের স্টোরেজে ফন্ট লোড হয়েছে কিনা তার একটি চিহ্ন রাখা হয়। এসব তথ্য আমরা কারও কাছে বিক্রি করি না।')
+        + sec('বিজ্ঞাপন ও কুকি', 'সাইটে Google AdSense এর বিজ্ঞাপন দেখানো হতে পারে। Google ও তার অংশীদাররা কুকি ব্যবহার করে আপনার আগের ভিজিটের ভিত্তিতে বিজ্ঞাপন দেখাতে পারে। <a href="https://adssettings.google.com" rel="noopener" target="_blank">Google বিজ্ঞাপন সেটিং</a> থেকে ব্যক্তিগত বিজ্ঞাপন বন্ধ করা যায়, আর ব্রাউজার থেকে যেকোনো সময় কুকি মুছে ফেলা যায়।')
+        + sec('কনটেন্ট ব্যবহার ও কপিরাইট', `সাইটের সব লেখা, ছবি আর ফটোকার্ডের স্বত্ব ${brand} এর। ফটোকার্ড ডাউনলোড করে সূত্র উল্লেখ করে শেয়ার করা যাবে, তবে লোগো বা লেখা বদলানো যাবে না। পুরো সংবাদ অনুমতি ছাড়া অন্য সাইটে হুবহু প্রকাশ করা যাবে না; সংক্ষেপ বা উদ্ধৃতি দিলে মূল সংবাদের লিংক দিন। সার্চ ইঞ্জিন আর AI সেবা সাইটের প্রকাশিত সংবাদ পড়তে ও সূত্রসহ উল্লেখ করতে পারে।`)
+        + sec('বাইরের লিংক', 'কিছু পাতায় ফেসবুক, ইউটিউবসহ অন্য সাইটের লিংক থাকে। সেসব সাইটের কনটেন্ট বা গোপনীয়তা নীতির দায় আমাদের নয়।')
+        + sec('নীতিমালা বদল', 'প্রয়োজনে এই নীতিমালা বদলানো হতে পারে। বদলানোর পর এই পাতায় নতুন লেখাই প্রযোজ্য হবে।')
+        + (contact ? sec('যোগাযোগ', 'নীতিমালা, ভুল সংশোধন বা কপিরাইট নিয়ে কিছু জানাতে চাইলে:<br>' + contact) : '');
+    }
+    return `<nav class="crumbs" aria-label="অবস্থান"><a href="/">প্রচ্ছদ</a><span aria-hidden="true">/</span><span>${INFO[which]}</span></nav>
+    <article class="info-page story"><h1>${INFO[which]}</h1><div class="story-body">${body}</div>
+    <p class="info-links"><a href="/about">আমাদের সম্পর্কে</a> · <a href="/policy">নীতিমালা</a> · <a href="/">প্রচ্ছদ</a></p></article>`;
+  }
+
   // একটা সংবাদের সব তথ্য, সংবাদ পাতা আর মেটা ট্যাগ দুই জায়গায় লাগে
   function story(st, id) {
     const isLead = id === 'lead';
@@ -350,6 +383,12 @@ const View = (() => {
       return { title: `${brand} | ${s.about}`, path: '/',
         description: clip(`${brand}: ${s.about}। ব্রেকিং নিউজ, সর্বশেষ সংবাদ, শেয়ার করার মতো ফটোকার্ড আর ভিডিও।`) };
     }
+    if (page === 'info') {
+      if (!INFO[arg]) return { title: `পাতাটি পাওয়া যায়নি | ${brand}`, path: null, status: 404 };
+      return { title: `${INFO[arg]} | ${brand}`, path: '/' + arg,
+        description: clip(arg === 'about' ? `${brand} সম্পর্কে: আমরা কারা, কী করি, সম্পাদকীয় অঙ্গীকার আর যোগাযোগের ঠিকানা।`
+          : `${brand} এর সম্পাদকীয় নীতি, গোপনীয়তা, বিজ্ঞাপন ও কুকি, আর কনটেন্ট ব্যবহারের নিয়ম।`) };
+    }
     if (page === 'search') {
       const q = words(arg).join(' ');
       return { title: q ? `“${q}” খোঁজার ফল | ${brand}` : `সংবাদ খুঁজুন | ${brand}`, path: '/search', noindex: true, q,
@@ -368,5 +407,5 @@ const View = (() => {
   }
 
   return { drawerList, catTiles, fbOk, catList, catBySlug, slugOf, inCat, catOf, liveCats, homeSections, catSecs, secId, catBar, moreBtn, TOP_N, HOME_N, isAuto, catCards, AUTO_NOTE, PAGE, STEP, byDate, published, frameOf, paras, path, pic, best, imgSet, backdropSrc, imgMeta, thumb, card, lead, heroCard, hero, AD_SLOTS, ad, trending, readLabel, heroMore, footAddr, credits, socialList, socials, headSocial, logoSrc, brandParts, latest, most, videos,
-    ticker, empty, notFound, story, storyHTML, search, meta };
+    ticker, empty, notFound, story, storyHTML, search, meta, infoHTML, INFO };
 })();

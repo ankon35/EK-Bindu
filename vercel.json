@@ -64,6 +64,36 @@
       "source": "/News/:id",
       "destination": "/news/:id",
       "permanent": true
+    },
+    {
+      "source": "/about-us",
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/privacy-policy",
+      "destination": "/policy",
+      "permanent": true
+    },
+    {
+      "source": "/privacy",
+      "destination": "/policy",
+      "permanent": true
+    },
+    {
+      "source": "/terms",
+      "destination": "/policy",
+      "permanent": true
+    },
+    {
+      "source": "/rss",
+      "destination": "/feed.xml",
+      "permanent": true
+    },
+    {
+      "source": "/feed",
+      "destination": "/feed.xml",
+      "permanent": true
     }
   ],
   "rewrites": [
@@ -94,6 +124,26 @@
     {
       "source": "/ads.txt",
       "destination": "/api/ads"
+    },
+    {
+      "source": "/about",
+      "destination": "/api/render?route=info&arg=about"
+    },
+    {
+      "source": "/policy",
+      "destination": "/api/render?route=info&arg=policy"
+    },
+    {
+      "source": "/feed.xml",
+      "destination": "/api/feed?type=rss"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/api/feed?type=llms"
+    },
+    {
+      "source": "/llms-full.txt",
+      "destination": "/api/feed?type=llms-full"
     },
     {
       "source": "/((?!api/|_vercel/).*)",

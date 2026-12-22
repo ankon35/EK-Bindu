@@ -519,6 +519,7 @@ function sitePage() {
   if ((m = /^\/news\/([^/]+)$/.exec(p))) return ['news', decodeURIComponent(m[1])];
   if ((m = /^\/section\/([a-z0-9-]+)$/.exec(p))) return View.catBySlug(S, m[1]) ? ['section', m[1]] : ['news', null];
   if (p === '/search') return ['search', new URLSearchParams(location.search).get('q') || ''];
+  if (p === '/about' || p === '/policy') return ['info', p.slice(1)];
   return ['news', null]; // অচেনা ঠিকানা: পাওয়া যায়নি
 }
 // সার্ভার যে পাতা বানিয়ে পাঠিয়েছে সেটা আবার আঁকি না, শুধু ক্যানভাস আঁকা আর বোতাম জোড়া
@@ -556,11 +557,12 @@ function siteRender() {
   const stripWas = $('#catStrip').hidden;
   $('#catStrip').hidden = page !== 'home';
   $('#pageSection').hidden = page !== 'section' && page !== 'search';
-  $('#pageNews').hidden = page !== 'news';
+  $('#pageNews').hidden = page !== 'news' && page !== 'info';
   if (page === 'home') { renderHome(); legacyCat(); if (stripWas) requestAnimationFrame(() => { catArrows(); spy(); }); } // লুকানো অবস্থায় মাপ শূন্য ছিল
   if (page === 'section') renderSection(arg);
   if (page === 'search') renderSearch(arg);
   if (page === 'news') renderNews(arg);
+  if (page === 'info') $('#story').innerHTML = View.infoHTML(S, arg);
   startAds();
   fitLatest();
   countView(page, arg);
@@ -1893,7 +1895,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="/"]');
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download')) return;
   const url = new URL(a.href, location.href);
-  if (url.origin !== location.origin || /^\/(admin|api)(\/|$)/.test(url.pathname) || isAdmin()) return;
+  if (url.origin !== location.origin || /^\/(admin|api)(\/|$)/.test(url.pathname) || /\.[a-z0-9]+$/i.test(url.pathname) || isAdmin()) return; // ফাইল (feed.xml ইত্যাদি) সরাসরি খোলে
   e.preventDefault();
   if (url.pathname === location.pathname && url.hash) {
     history.pushState(null, '', url.pathname + url.hash);

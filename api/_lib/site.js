@@ -104,6 +104,7 @@ function headTags({ title, description, canonical, robots, og, jsonld, preloadIm
     if (og.section) t.push(`<meta property="article:section" content="${esc(og.section)}">`);
     t.push(`<meta name="twitter:card" content="summary_large_image">`);
   }
+  t.push(`<link rel="alternate" type="application/rss+xml" title="${esc(og?.site || 'RSS')}" href="/feed.xml">`);
   if (preloadImg) t.push(preloadImg);
   for (const j of jsonld || []) t.push(`<script type="application/ld+json">${jsonScript(j)}</script>`);
   return t.join('\n');
@@ -133,7 +134,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
   const s = st.settings, brand = s.name + s.suffix;
   const m = View.meta(st, page, arg);
   const status = m.status || 200;
-  const pageKind = status === 404 ? 'news' : page;
+  const pageKind = status === 404 || page === 'info' ? 'news' : page;
   const pub = View.published(st.cards);
   const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: View.logoSrc(s) || base + '/img/logo-512.png', width: 512, height: 512 },
     // ঠিকানা সাইট সেটিং থেকে, যা লেখা আছে হুবহু তাই
@@ -208,6 +209,11 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
       { '@context': 'https://schema.org', '@type': 'WebSite', '@id': base + '/#website', name: brand, url: base + '/', inLanguage: 'bn', description: s.about, publisher: { '@id': base + '/#org' } },
       { '@context': 'https://schema.org', ...org },
     ];
+  } else if (page === 'info') {
+    h = fill(h, 'story', View.infoHTML(st, arg));
+    jsonld = [{ '@context': 'https://schema.org', '@type': arg === 'about' ? 'AboutPage' : 'WebPage', name: View.INFO[arg], url: base + m.path,
+      inLanguage: 'bn', description: m.description, isPartOf: { '@id': base + '/#website' }, publisher: { '@id': base + '/#org', ...org } },
+      crumbs([['প্রচ্ছদ', '/'], [View.INFO[arg], m.path]])];
   } else if (page === 'search') {
     const list = View.search(pub, m.q);
     h = h.replace('id="searchQ"', `id="searchQ" value="${esc(m.q)}"`);
@@ -280,7 +286,7 @@ export function sitemapXml(raw, base) {
   const pub = View.published(st.cards);
   const day = (t) => (t ? String(t).slice(0, 10) : null);
   const newest = pub.reduce((a, c) => (day(c.updated_at) > a ? day(c.updated_at) : a), day(raw.lead?.updated_at) || '');
-  const urls = [{ loc: '/', lastmod: newest }];
+  const urls = [{ loc: '/', lastmod: newest }, { loc: '/about' }, { loc: '/policy' }];
   if (st.lead) urls.push({ loc: '/news/lead', lastmod: day(raw.lead.updated_at) });
   for (const cb of View.catList(st)) {
     const slug = cb.slug, list = View.catCards(cb, pub);
@@ -300,4 +306,65 @@ export function sitemapXml(raw, base) {
     .map((u) => `  <url><loc>${x(base + u.loc)}</loc>${u.lastmod ? `<lastmod>${x(u.lastmod)}</lastmod>` : ''}`
       + (u.news ? `<news:news><news:publication><news:name>${x(brand)}</news:name><news:language>bn</news:language></news:publication><news:publication_date>${x(u.news.at)}</news:publication_date><news:title>${x(u.news.title)}</news:title></news:news>` : '')
       + (u.image ? `<image:image><image:loc>${x(u.image)}</image:loc></image:image>` : '') + '</url>').join('\n')}\n</urlset>\n`;
+}
+
+/* ---------- RSS আর AI এর জন্য পাঠ্য ---------- */
+const xmlEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const firstPara = (c) => View.paras(c.body)[0] || c.tagline || c.headline;
+const whenOf = (c) => (c.created_at ? new Date(c.created_at) : new Date(c.date + 'T00:00:00+06:00'));
+
+// /feed.xml: সর্বশেষ ৫০টি সংবাদ, ফিড রিডার, Google News আর অন্য অ্যাপ এখান থেকে নেয়
+export function feedXml(raw, base) {
+  const st = toState(raw), s = st.settings, brand = s.name + s.suffix;
+  const pub = View.published(st.cards).slice(0, 50);
+  const items = pub.map((c) => {
+    const url = base + View.path.news(c.id), img = safeImg(c.image);
+    return `  <item>
+    <title>${xmlEsc(c.headline)}</title>
+    <link>${xmlEsc(url)}</link>
+    <guid isPermaLink="true">${xmlEsc(url)}</guid>
+    <pubDate>${whenOf(c).toUTCString()}</pubDate>
+    <category>${xmlEsc(c.category)}</category>
+    <description>${xmlEsc(firstPara(c))}</description>${img ? `\n    <media:content url="${xmlEsc(abs(base, img))}" medium="image"/>` : ''}
+  </item>`;
+  }).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+  <title>${xmlEsc(brand)}</title>
+  <link>${xmlEsc(base + '/')}</link>
+  <description>${xmlEsc(s.about)}</description>
+  <language>bn</language>
+  <atom:link href="${xmlEsc(base + '/feed.xml')}" rel="self" type="application/rss+xml"/>
+  <image><url>${xmlEsc(View.logoSrc(s) || base + '/img/logo-512.png')}</url><title>${xmlEsc(brand)}</title><link>${xmlEsc(base + '/')}</link></image>
+  ${pub.length ? `<lastBuildDate>${whenOf(pub[0]).toUTCString()}</lastBuildDate>` : ''}
+${items}
+</channel>
+</rss>
+`;
+}
+
+// /llms.txt (সংক্ষেপ) আর /llms-full.txt (সংবাদের পুরো লেখা): ChatGPT, Claude, Perplexity এর মতো AI সেবা
+// সাইটটা কী, কোন পাতায় কী আছে তা এক জায়গায় পড়ে নিতে পারে (llmstxt.org এর ধাঁচে Markdown)
+export function llmsTxt(raw, base, full = false) {
+  const st = toState(raw), s = st.settings, brand = s.name + s.suffix;
+  const pub = View.published(st.cards);
+  const one = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const out = [`# ${brand}`, '', `> ${one(s.about)}। বাংলা ভাষার অনলাইন সংবাদমাধ্যম: ব্রেকিং নিউজ, সর্বশেষ সংবাদ আর শেয়ার করার মতো ফটোকার্ড।`, '',
+    `- ভাষা: বাংলা (bn)`, `- ওয়েবসাইট: ${base}/`, ...(s.location ? [`- ঠিকানা: ${one(s.location)}`] : []),
+    ...(s.editor ? [`- সম্পাদক: ${one(s.editor)}`] : []),
+    `- কনটেন্ট ব্যবহার: সূত্র হিসেবে ${brand} এর নাম আর মূল সংবাদের লিংক দিয়ে উদ্ধৃত বা সংক্ষেপ করা যাবে।`, ''];
+  out.push('## পাতা', '', `- [প্রচ্ছদ](${base}/): সর্বশেষ ও প্রধান সংবাদ`, `- [আমাদের সম্পর্কে](${base}/about)`, `- [নীতিমালা](${base}/policy): সম্পাদকীয় নীতি, গোপনীয়তা, কনটেন্ট ব্যবহার`,
+    `- [সাইটম্যাপ](${base}/sitemap.xml)`, `- [RSS ফিড](${base}/feed.xml)`, ...(full ? [] : [`- [সব সংবাদের পুরো লেখা](${base}/llms-full.txt)`]), '');
+  const cats = View.catList(st).filter((cb) => View.catCards(cb, pub).length);
+  if (cats.length) out.push('## বিভাগ', '', ...cats.map((cb) => `- [${one(cb.name)}](${base}${View.path.section(cb.slug)})`), '');
+  const list = pub.slice(0, full ? 100 : 50);
+  out.push('## সর্বশেষ সংবাদ', '');
+  for (const c of list) {
+    const url = base + View.path.news(c.id), date = String(c.date || '').slice(0, 10);
+    if (!full) { out.push(`- [${one(c.headline)}](${url}): ${one(c.category)}, ${date}`); continue; }
+    out.push(`### ${one(c.headline)}`, '', `- লিংক: ${url}`, `- বিভাগ: ${one(c.category)}`, `- তারিখ: ${date}`, ...(c.tagline ? [`- সূত্র: ${one(c.tagline)}`] : []), '',
+      ...View.paras(c.body).flatMap((p) => [p, '']));
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
 }

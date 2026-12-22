@@ -1,4 +1,29 @@
+# সার্চ ইঞ্জিন আর AI সেবা সাইটের প্রকাশিত সংবাদ পড়তে পারে; শুধু অ্যাডমিন আর API বাদ
 User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /search
+
+# AI সার্চ ও সহকারী (ChatGPT, Claude, Perplexity, Gemini, Copilot, Apple ইত্যাদি)
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Bingbot
+User-agent: CCBot
+User-agent: Meta-ExternalAgent
+User-agent: DuckAssistBot
+User-agent: cohere-ai
+User-agent: MistralAI-User
 Allow: /
 Disallow: /admin
 Disallow: /api/
