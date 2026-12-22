@@ -183,7 +183,7 @@ const View = (() => {
           ${c.blurb ? `<p class="ct-blurb">${esc(c.blurb)}</p>` : ''}
           ${fbOk(c.fb_url) ? `<a class="ct-fb" href="${esc(c.fb_url)}" target="_blank" rel="noopener" aria-label="${esc((c.fb_name || c.name) + ', ফেসবুকে খুলবে')}"><span class="ct-fb-ic">${FB_MARK}</span><span class="ct-fb-t">${esc(c.fb_name || 'ফেসবুক পেজ')}</span></a>` : ''}
         </div>
-        <div class="ct-media${img ? '' : ' ct-ph'}">${img ? pic(img, { alt: '', sizes: '(max-width: 760px) 40vw, 200px', ssr }) : icon(c.icon || 'layers', 44)}</div>
+        <div class="ct-media${img ? '' : ' ct-ph'}">${img ? backdrop(img) + pic(img, { alt: '', sizes: '(max-width: 760px) 40vw, 200px', ssr }) : icon(c.icon || 'layers', 44)}</div>
       </article>`;
     }).join('');
   }
