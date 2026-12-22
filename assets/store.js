@@ -22,9 +22,9 @@ const CAT_ICONS = ['flame', 'bell-ring', 'flag', 'earth', 'house', 'car-front', 
 
 const SEED = {
   settings: {
-    name: 'বুম মাল্টিমিডিয়া টিম', suffix: '',
+    name: 'Ekbindu News', suffix: '',
     about: 'ফটোকার্ড, প্রধান সংবাদ আর ভিডিও, এক জায়গায়',
-    url: 'newscard24.com', location: 'House 254 & 255, Grihoshoili Mizan Tower, Road No. 9, Dhaka 1212',
+    url: 'ekbindu.com', location: 'House 254 & 255, Grihoshoili Mizan Tower, Road No. 9, Dhaka 1212',
     editor: 'মোহাম্মদ সেলিম সরকার', owners: 'মীর হাবিবুর রহমান ও মোহাম্মদ ফিরোজউদ্দিন সরকার',
     links: { facebook: 'https://www.facebook.com/EkbinduNews', tiktok: '', youtube: '' },
     ads_client: '', ads_slots: {}, logo: '',

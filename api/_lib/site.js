@@ -102,7 +102,7 @@ function headTags({ title, description, canonical, robots, og, jsonld, preloadIm
     if (og.published) t.push(`<meta property="article:published_time" content="${esc(og.published)}">`);
     if (og.modified) t.push(`<meta property="article:modified_time" content="${esc(og.modified)}">`);
     if (og.section) t.push(`<meta property="article:section" content="${esc(og.section)}">`);
-    t.push(`<meta name="twitter:card" content="summary_large_image">`);
+    t.push(`<meta property="og:image:alt" content="${esc(og.alt || og.site)}">`, `<meta name="twitter:card" content="${og.card || 'summary_large_image'}">`);
   }
   t.push(`<link rel="alternate" type="application/rss+xml" title="${esc(og?.site || 'RSS')}" href="/feed.xml">`);
   if (preloadImg) t.push(preloadImg);
@@ -181,7 +181,9 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
   h = hidden(h, 'pageSection', !listPage);
   h = hidden(h, 'pageNews', pageKind !== 'news');
 
-  let jsonld = [], og = { type: 'website', site: brand, image: base + '/img/og-default.jpg', w: 1200, h: 630 }, preloadImg = '';
+  // শেয়ার করলে (WhatsApp, Facebook) যে ছবি দেখায়: অ্যাডমিনে আপলোড করা লোগো, না থাকলে সাইটের সাধারণ ছবি
+  const ogDefault = logo ? { image: logo, card: 'summary' } : { image: base + '/img/og-default.jpg?v=2', w: 1200, h: 630 };
+  let jsonld = [], og = { type: 'website', site: brand, ...ogDefault }, preloadImg = '';
   if (status === 404) {
     h = fill(h, 'story', View.notFound(pub));
     og = null;
@@ -234,9 +236,9 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
   } else {
     const d = m.story;
     h = fill(h, 'story', View.storyHTML(d, true, true, s));
-    const img = d.img ? abs(base, d.img) : base + '/img/og-default.jpg';
+    const img = d.img ? abs(base, d.img) : ogDefault.image;
     const im = d.img && View.imgMeta(d.img);
-    og = { type: 'article', site: brand, image: img, w: d.img ? im?.w : 1200, h: d.img ? im?.h : 630, section: d.cat,
+    og = { type: 'article', site: brand, ...(d.img ? { image: img, w: im?.w, h: im?.h, alt: d.title } : ogDefault), section: d.cat,
       published: pubTime(d), modified: d.updated || (d.id === 'lead' ? st.lead.updated_at : undefined) };
     if (d.img) preloadImg = preloadFor(d.img, '(max-width: 820px) calc(100vw - 32px), 720px');
     const article = { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: d.title.slice(0, 110), inLanguage: 'bn',
