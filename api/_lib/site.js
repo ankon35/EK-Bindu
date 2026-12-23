@@ -73,7 +73,10 @@ export function siteUrl(req) {
   const proto = String(req.headers['x-forwarded-proto'] || (host.startsWith('localhost') ? 'http' : 'https')).split(',')[0].trim();
   return `${proto}://${host}`;
 }
-const abs = (base, u) => (/^https?:\/\//.test(u) ? u : base + (u.startsWith('/') ? u : '/' + u));
+// Supabase এর ছবি শেয়ারের ট্যাগে নিজের ডোমেইনের /media দিয়ে যায়: Vercel ক্যাশ থেকে দেয়,
+// তাই Facebook এর বট বারবার নামালেও Supabase এর ব্যান্ডউইথ খরচ হয় না
+const SB_PUB = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\//;
+const abs = (base, u) => (SB_PUB.test(u) ? base + '/media/' + u.replace(SB_PUB, '') : /^https?:\/\//.test(u) ? u : base + (u.startsWith('/') ? u : '/' + u));
 
 /* ---------- HTML ভরাট ---------- */
 // id দেওয়া খালি ট্যাগের ভেতরে লেখা বসায়: <ol id="x"></ol> → <ol id="x">…</ol>
@@ -136,7 +139,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
   const status = m.status || 200;
   const pageKind = status === 404 || page === 'info' ? 'news' : page;
   const pub = View.published(st.cards);
-  const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: View.logoSrc(s) || base + '/img/logo-512.png', width: 512, height: 512 },
+  const org = { '@type': 'NewsMediaOrganization', '@id': base + '/#org', name: brand, url: base + '/', logo: { '@type': 'ImageObject', url: View.logoSrc(s) ? abs(base, View.logoSrc(s)) : base + '/img/logo-512.png', width: 512, height: 512 },
     // ঠিকানা সাইট সেটিং থেকে, যা লেখা আছে হুবহু তাই
     ...(s.location ? { address: { '@type': 'PostalAddress', streetAddress: s.location, addressCountry: 'BD' } } : {}),
     // সাইটের নিজের সোশ্যাল পেজ, সার্চ ইঞ্জিন এগুলোকে একই প্রতিষ্ঠান বলে চেনে
@@ -182,7 +185,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
   h = hidden(h, 'pageNews', pageKind !== 'news');
 
   // শেয়ার করলে (WhatsApp, Facebook) যে ছবি দেখায়: অ্যাডমিনে আপলোড করা লোগো, না থাকলে সাইটের সাধারণ ছবি
-  const ogDefault = logo ? { image: logo, card: 'summary' } : { image: base + '/img/og-default.jpg?v=2', w: 1200, h: 630 };
+  const ogDefault = logo ? { image: abs(base, logo), card: 'summary' } : { image: base + '/img/og-default.jpg?v=2', w: 1200, h: 630 };
   let jsonld = [], og = { type: 'website', site: brand, ...ogDefault }, preloadImg = '';
   if (status === 404) {
     h = fill(h, 'story', View.notFound(pub));
@@ -338,7 +341,7 @@ export function feedXml(raw, base) {
   <description>${xmlEsc(s.about)}</description>
   <language>bn</language>
   <atom:link href="${xmlEsc(base + '/feed.xml')}" rel="self" type="application/rss+xml"/>
-  <image><url>${xmlEsc(View.logoSrc(s) || base + '/img/logo-512.png')}</url><title>${xmlEsc(brand)}</title><link>${xmlEsc(base + '/')}</link></image>
+  <image><url>${xmlEsc(View.logoSrc(s) ? abs(base, View.logoSrc(s)) : base + '/img/logo-512.png')}</url><title>${xmlEsc(brand)}</title><link>${xmlEsc(base + '/')}</link></image>
   ${pub.length ? `<lastBuildDate>${whenOf(pub[0]).toUTCString()}</lastBuildDate>` : ''}
 ${items}
 </channel>

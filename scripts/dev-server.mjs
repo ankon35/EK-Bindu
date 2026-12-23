@@ -34,6 +34,8 @@ createServer(async (req, res) => {
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//.test(u)) { res.writeHead(400); return res.end(); }
     res.writeHead(302, { Location: u }); return res.end();
   }
+  // Vercel এ /media যায় Supabase এর images বাকেটে (vercel.json): লোকালে সেখানেই পাঠাই
+  if (p.startsWith('/media/')) { res.writeHead(302, { Location: `${process.env.SUPABASE_URL}/storage/v1/object/public/images/${p.slice(7)}` }); return res.end(); }
   if (STATIC.test(p)) {
     const file = join(root, normalize(p));
     try {
