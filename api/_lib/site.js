@@ -241,7 +241,11 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     h = fill(h, 'story', View.storyHTML(d, true, true, s));
     const img = d.img ? abs(base, d.img) : ogDefault.image;
     const im = d.img && View.imgMeta(d.img);
-    og = { type: 'article', site: brand, ...(d.img ? { image: img, w: im?.w, h: im?.h, alt: d.title } : ogDefault), section: d.cat,
+    // শেয়ারের প্রিভিউয়ে ছোট কপি (/media/og/...): বট বারবার নামালেও ব্যান্ডউইথ কম লাগে
+    const small = img.includes('/media/') ? img.replace('/media/', '/media/og/') : img;
+    const k = small !== img && im?.w && im?.h ? Math.min(1, 1200 / im.w, 1200 / im.h) : 1;
+    const ogSize = im?.w && im?.h ? { w: Math.round(im.w * k), h: Math.round(im.h * k) } : {};
+    og = { type: 'article', site: brand, ...(d.img ? { image: small, ...ogSize, alt: d.title } : ogDefault), section: d.cat,
       published: pubTime(d), modified: d.updated || (d.id === 'lead' ? st.lead.updated_at : undefined) };
     if (d.img) preloadImg = preloadFor(d.img, '(max-width: 820px) calc(100vw - 32px), 720px');
     const article = { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: d.title.slice(0, 110), inLanguage: 'bn',
