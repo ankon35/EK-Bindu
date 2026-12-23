@@ -505,7 +505,7 @@ function renderNews(id) {
   const d = id && View.story(S, id);
   if (!d) { box.innerHTML = View.notFound(published()); return; }
   // সার্ভারের পাঠানো তালিকায় সংবাদের বিস্তারিত থাকে না, তখন পুরো ডেটা আনি
-  if (d.card && d.card.body === undefined && !Live.ensureFull()) { box.innerHTML = SK.story(); return; }
+  if (d.card && d.card.body === undefined && !Live.ensureBody(d.card.id)) { box.innerHTML = SK.story(); return; }
   box.innerHTML = View.storyHTML(d, Live.canDownload(), false, S.settings);
   bindStory(box, d);
 }

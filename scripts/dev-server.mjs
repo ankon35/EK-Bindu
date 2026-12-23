@@ -10,6 +10,7 @@ const { default: render } = await import(join(root, 'api/render.js'));
 const { default: sitemap } = await import(join(root, 'api/sitemap.js'));
 const { default: feed } = await import(join(root, 'api/feed.js'));
 const { default: adsTxt } = await import(join(root, 'api/ads.js'));
+const { default: cardApi } = await import(join(root, 'api/card.js'));
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const STATIC = /^\/(assets|img)\/|^\/(favicon\.ico|favicon\.svg|apple-touch-icon\.png|robots\.txt)$/;
@@ -31,6 +32,7 @@ createServer(async (req, res) => {
   // Vercel এর ইমেজ সার্ভিস লোকালে নেই: আসল ছবিতেই পাঠিয়ে দিই
   if (p === '/_vercel/image') {
     const u = url.searchParams.get('url') || '';
+    if (/^\/media\//.test(u)) { res.writeHead(302, { Location: u }); return res.end(); }
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//.test(u)) { res.writeHead(400); return res.end(); }
     res.writeHead(302, { Location: u }); return res.end();
   }
@@ -60,6 +62,7 @@ createServer(async (req, res) => {
   else if (p === '/about' || p === '/policy') q = 'route=info&arg=' + p.slice(1);
   else if (p === '/feed.xml' || p === '/llms.txt' || p === '/llms-full.txt') { req.url = '/api/feed?type=' + (p === '/feed.xml' ? 'rss' : p.slice(1, -4)); return feed(req, res); }
   else if (p === '/ads.txt') { req.url = '/api/ads'; return adsTxt(req, res); }
+  else if (p === '/api/card') return cardApi(req, res);
   else q = 'route=404';
   req.url = '/api/render?' + q;
   return render(req, res);

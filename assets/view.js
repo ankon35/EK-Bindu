@@ -32,13 +32,16 @@ const View = (() => {
   // WebP/AVIF বানিয়ে পাঠায় (vercel.json এর images; চওড়াগুলো সেখানকার sizes এর সাথে মিলতে হবে)
   const SB_IMG = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/[^\s"'<>()\\]+$/;
   const IMG_W = [256, 384, 640, 828, 1080];
-  const opt = (src, w) => (SB_IMG.test(src || '') ? `/_vercel/image?url=${encodeURIComponent(src)}&w=${w}&q=70` : src);
+  // সার্ভারের পাতায় Supabase এর ঠিকানার বদলে /media/... আসে (api/media.js, Vercel এর CDN ক্যাশ থেকে)
+  const MEDIA_IMG = /^\/media\/[a-z0-9_-]+\/[\w./-]+\.(jpe?g|png|webp|gif)$/i;
+  const canOpt = (src) => SB_IMG.test(src || '') || MEDIA_IMG.test(src || '');
+  const opt = (src, w) => (canOpt(src) ? `/_vercel/image?url=${encodeURIComponent(src)}&w=${w}&q=70` : src);
   // <img> আর <link rel=preload> দুটোতে হুবহু একই srcset লাগে, না হলে ছবি দুবার নামে
   function imgSet(src, size = 'full') {
     const n = localName(src);
     if (n) return { src, w: LOCAL[n][0], h: LOCAL[n][1], type: 'image/webp',
       set: size === 'thumb' ? `/img/${n}-200.webp 200w, /img/${n}-480.webp 480w` : `/img/${n}-480.webp 480w, /img/${n}.webp ${LOCAL[n][0]}w` };
-    if (SB_IMG.test(src || '')) {
+    if (canOpt(src)) {
       const ws = size === 'thumb' ? [256, 384] : IMG_W;
       return { src: opt(src, size === 'thumb' ? 256 : 640), set: ws.map((w) => `${opt(src, w)} ${w}w`).join(', ') };
     }
@@ -66,7 +69,7 @@ const View = (() => {
     const i = name.trimEnd().lastIndexOf(' ');
     return i > 0 ? [name.slice(0, i + 1), name.slice(i + 1)] : [name, ''];
   };
-  const logoSrc = (s) => { const u = safeImg(s && s.logo); return /^https:\/\/[^\s"'<>()\\]+$/.test(u) ? u : ''; };
+  const logoSrc = (s) => { const u = safeImg(s && s.logo); return /^https:\/\/[^\s"'<>()\\]+$/.test(u) || MEDIA_IMG.test(u) ? u : ''; };
   const imgMeta = (src) => { const n = localName(src); return n ? { w: LOCAL[n][0], h: LOCAL[n][1] } : null; };
 
   const BURST = 'M32 6L39.08 14.91L50.38 13.62L49.09 24.92L58 32L49.09 39.08L50.38 50.38L39.08 49.09L32 58L24.92 49.09L13.62 50.38L14.91 39.08L6 32L14.91 24.92L13.62 13.62L24.92 14.91Z';

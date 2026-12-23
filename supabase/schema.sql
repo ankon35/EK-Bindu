@@ -860,3 +860,60 @@ end;
 $$;
 revoke all on function public.leaderboard(text) from public, anon;
 grant execute on function public.leaderboard(text) to authenticated;
+
+-- ---------- সার্ভারের জন্য ডেটা (Supabase এর মাসিক ডেটা সীমা বাঁচাতে) ----------
+-- পাঠকের পাতা Vercel এর সার্ভার বানায়। সার্ভার এই দুই ফাংশন দিয়ে ডেটা আনে, গোপন site_key সহ
+-- (Vercel এর SITE_DATA_KEY)। anon key সবার কাছে খোলা, তাই anon আর সরাসরি সংবাদ/লিড স্টোরি পড়তে পারে না:
+-- কেউ লুপ চালিয়ে বারবার পুরো ডেটা টেনে সীমা শেষ করে দিতে পারবে না। লগইন করা মেম্বার আগের মতোই পড়েন।
+alter table public.app_secret add column if not exists site_key text not null
+  default replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+
+create or replace function public.site_data(p_key text, p_bodies boolean default false)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_key is null or p_key is distinct from (select site_key from public.app_secret where id = 1) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'settings', (select to_jsonb(s) from (select name, suffix, about, url, location, editor, owners, ads_client, ads_slots, socials, links, logo
+                 from public.settings where id = 1) s),
+    'lead', (select to_jsonb(l) from public.lead_story l where id = 1),
+    'ticker', coalesce((select jsonb_agg(jsonb_build_object('text', t.text) order by t.position) from public.ticker_items t), '[]'::jsonb),
+    'videos', coalesce((select jsonb_agg(jsonb_build_object('yt_id', v.yt_id, 'title', v.title, 'duration', v.duration) order by v.position) from public.videos v), '[]'::jsonb),
+    'categories', coalesce((select jsonb_agg(jsonb_build_object('name', c.name, 'slug', c.slug, 'icon', c.icon, 'blurb', c.blurb, 'image', c.image,
+                   'fb_name', c.fb_name, 'fb_url', c.fb_url) order by c.position) from public.categories c), '[]'::jsonb),
+    'cards', coalesce((select jsonb_agg(x.j order by x.date desc, x.id desc) from (
+       select c.date, c.id, jsonb_build_object('id', c.id, 'status', c.status, 'category', c.category, 'frame', c.frame, 'breaking', c.breaking,
+         'trending', c.trending, 'headline', c.headline, 'tagline', c.tagline, 'image', c.image, 'date', c.date, 'shares', c.shares,
+         'views', c.views, 'updated_at', c.updated_at, 'created_at', c.created_at)
+         || case when p_bodies then jsonb_build_object('body', c.body) else '{}'::jsonb end as j
+       from public.cards c where c.status = 'published' order by c.date desc, c.id desc limit 500) x), '[]'::jsonb));
+end;
+$$;
+
+create or replace function public.card_body(p_key text, p_id text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_key is null or p_key is distinct from (select site_key from public.app_secret where id = 1) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return (select coalesce(c.body, '') from public.cards c where c.id = p_id and c.status = 'published');
+end;
+$$;
+revoke all on function public.site_data(text, boolean) from public;
+revoke all on function public.card_body(text, text) from public;
+grant execute on function public.site_data(text, boolean) to anon, authenticated;
+grant execute on function public.card_body(text, text) to anon, authenticated;
+
+-- সংবাদ আর লিড স্টোরি (যেখানে পুরো লেখা থাকে) anon সরাসরি পড়তে পারে না; মেম্বার পারেন
+revoke select on public.cards, public.lead_story from anon;

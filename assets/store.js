@@ -173,10 +173,11 @@ const Live = (() => {
     try {
       const [st, ld, tk, vd, cd, ct] = await Promise.all([
         sb.from('settings').select('name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links,logo').eq('id', 1).maybeSingle(),
-        sb.from('lead_story').select('*').eq('id', 1).maybeSingle(),
+        // সংবাদ আর লিড স্টোরি শুধু লগইন করা মেম্বার সরাসরি পড়তে পারেন (পাঠক পান সার্ভারের পাতা থেকে)
+        authUser ? sb.from('lead_story').select('*').eq('id', 1).maybeSingle() : { data: null },
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),
-        sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at' + (ownerCols ? ',' + OWNER_FIELDS.join(',') : '')).order('date', { ascending: false }).order('id', { ascending: false }).limit(500),
+        authUser ? sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at' + (ownerCols ? ',' + OWNER_FIELDS.join(',') : '')).order('date', { ascending: false }).order('id', { ascending: false }).limit(500) : { data: [] },
         // টেবিল না থাকলেও (পুরোনো ডেটাবেস) সাইট চলে, তখন শুরুর বিভাগগুলো
         sb.from('categories').select(CAT_FIELDS.join(',')).order('position')
           .then((r) => (r.error ? sb.from('categories').select('name,slug,icon').order('position') : r)) // কার্ডের ঘর না থাকা পুরোনো ডেটাবেস
@@ -244,7 +245,6 @@ const Live = (() => {
   // সার্ভার পাতার সাথে ডেটা পাঠালে শুরুতেই সেটা দেখাই, Supabase পরে ধীরে লোড হয়
   const boot = typeof window !== 'undefined' && window.__NC_DATA__;
   if (boot) { sbApply(boot); siteReady = true; lastSig = sig(); }
-  const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 2500));
   // যে পাতায় পুরো ডেটা লাগে (সংবাদের বিস্তারিত, অ্যাডমিন) সেখান থেকে ডাকা হয়
   function ensureFull(need = true) {
     if (full) return true;
@@ -254,14 +254,29 @@ const Live = (() => {
     return false;
   }
 
+  // সার্ভারের তালিকায় সংবাদের বিস্তারিত থাকে না। পাঠকের পাতায় এক সংবাদ থেকে আরেকটায় গেলে শুধু সেই
+  // সংবাদের লেখা আনি /api/card থেকে (Vercel এর CDN ক্যাশ হয়ে), Supabase থেকে সরাসরি না
+  const bodyWait = new Set();
+  function ensureBody(id) {
+    const c = cards.find((x) => x.id === id);
+    if (!c || c.body !== undefined || full) return true;
+    if (sb || !boot) return ensureFull();
+    if (!bodyWait.has(id)) {
+      bodyWait.add(id);
+      fetch('/api/card?id=' + encodeURIComponent(id), { headers: { accept: 'application/json' } })
+        .then((r) => (r.ok ? r.json() : null), () => null)
+        .then((d) => { bodyWait.delete(id); const x = cards.find((y) => y.id === id); if (x) x.body = (d && typeof d.body === 'string') ? d.body : ''; emit(); });
+    }
+    return false;
+  }
+
   async function init() {
     const cfg = sbConfig();
     if (cfg) {
       if (boot) {
-        // সাধারণ পাঠকের পাতা সার্ভারের ডেটাতেই সম্পূর্ণ; লাইভ আপডেটের লাইব্রেরি পাতা লোডের কয়েক সেকেন্ড পরে,
-        // যাতে প্রথম দেখা আর প্রথম চাপ দ্রুত থাকে। যে পাতায় পুরো ডেটা লাগে সেখানে ensureFull() সাথে সাথে ডাকে
-        const later = () => setTimeout(() => idle(() => ensureFull(false)), 6000);
-        if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
+        // সাধারণ পাঠকের পাতা সার্ভারের ডেটাতেই সম্পূর্ণ। পাঠকের ব্রাউজার Supabase থেকে কিছু টানে না
+        // (না পুরো সংবাদের তালিকা, না লাইভ সংযোগ), তাই পাঠক যত বাড়ুক Supabase এর ডেটা খরচ বাড়ে না।
+        // শুধু অ্যাডমিন পাতা ensureFull() দিয়ে Supabase চালু করে
         return;
       }
       try { return await initSupabase(cfg); }
@@ -481,7 +496,7 @@ const Live = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
-  return { init, ensureFull, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
+  return { init, ensureFull, ensureBody, subscribe: (f) => { subs.add(f); f(state()); return () => subs.delete(f); }, state,
     saveSite, saveCard, deleteCard, track, trackTime, analytics, postStats, leaderboard, members, resetDemo, uploadImage, download, canDownload, signIn, signOut, changePassword,
     uid: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), onError: null };
 })();
@@ -504,4 +519,4 @@ const bnNum = (n) => bn(n.toLocaleString('en-IN'));
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // img/… সাইটের নিজের ছবি; /news/… এর মতো ভেতরের পাতা থেকেও যেন খোলে তাই সামনে /
-const safeImg = (u) => (typeof u !== 'string' ? '' : /^\/?img\//.test(u) ? '/' + u.replace(/^\//, '') : /^(\/_blob\/|https:\/\/|data:image\/)/.test(u) ? u : '');
+const safeImg = (u) => (typeof u !== 'string' ? '' : /^\/?img\//.test(u) ? '/' + u.replace(/^\//, '') : /^(\/_blob\/|\/media\/[\w./-]+$|https:\/\/|data:image\/)/.test(u) ? u : '');

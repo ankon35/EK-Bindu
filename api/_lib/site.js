@@ -22,35 +22,72 @@ const INLINE_CSS = mini(read('assets/base.css') + '\n' + read('assets/site.css')
 const VERSION = (process.env.VERCEL_GIT_COMMIT_SHA || 'dev').slice(0, 8);
 
 /* ---------- ডেটা ---------- */
+// সার্ভার ডেটা আনে Supabase এর site_data ফাংশন দিয়ে, গোপন SITE_DATA_KEY সহ। পাঠকের ব্রাউজার বা বাইরের কেউ
+// anon key দিয়ে আর সরাসরি সব সংবাদ টানতে পারে না (Supabase এর মাসিক ডেটা সীমা বাঁচাতে)।
 const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SB_KEY = process.env.SUPABASE_ANON_KEY || '';
-const CARD_COLS = 'id,status,category,frame,breaking,trending,headline,tagline,body,image,date,shares,views,updated_at,created_at';
+const DATA_KEY = process.env.SITE_DATA_KEY || '';
 
-async function sbGet(q) {
-  const r = await fetch(`${SB_URL}/rest/v1/${q}`, {
-    headers: { apikey: SB_KEY, authorization: `Bearer ${SB_KEY}`, accept: 'application/json' },
+async function sbRpc(fn, args) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: SB_KEY, authorization: `Bearer ${SB_KEY}`, accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({ p_key: DATA_KEY, ...args }),
     signal: AbortSignal.timeout(6000),
   });
-  if (!r.ok) throw new Error(`Supabase ${r.status} ${q.split('?')[0]}`);
+  if (!r.ok) throw new Error(`Supabase ${r.status} ${fn}`);
   return r.json();
 }
 
-let memo = null; // গরম ফাংশনে কয়েক সেকেন্ড একই ডেটা, CDN ক্যাশের পাশাপাশি
-export async function loadData() {
-  if (!SB_URL || !SB_KEY) throw new Error('SUPABASE_URL / SUPABASE_ANON_KEY নেই');
-  if (memo && Date.now() - memo.at < 15000) return memo.data;
-  const [settings, lead, ticker, videos, cards, categories] = await Promise.all([
-    sbGet('settings?select=name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links,logo&id=eq.1'),
-    sbGet('lead_story?select=*&id=eq.1'),
-    sbGet('ticker_items?select=text&order=position'),
-    sbGet('videos?select=yt_id,title,duration&order=position'),
-    sbGet(`cards?select=${CARD_COLS}&status=eq.published&order=date.desc,id.desc&limit=500`)
-      .catch(() => sbGet(`cards?select=${CARD_COLS.replace(',created_at', '')}&status=eq.published&order=date.desc,id.desc&limit=500`)), // পুরোনো ডেটাবেসে created_at নেই
-    sbGet('categories?select=name,slug,icon,blurb,image,fb_name,fb_url&order=position').catch(() => sbGet('categories?select=name,slug,icon&order=position')).catch(() => null), // পুরোনো ডেটাবেসে টেবিল না থাকলে শুরুর বিভাগ
-  ]);
-  const raw = { settings: settings[0] || null, lead: lead[0] || null, ticker, videos, cards, categories };
-  memo = { at: Date.now(), data: raw };
-  return raw;
+// Supabase Storage এর ঠিকানা কোনো পাতায় যায় না: সব ছবি /media/... দিয়ে (Vercel এর CDN ক্যাশ থেকে)।
+// বট বা অন্য কেউ ঠিকানা না জানলে Supabase থেকে ছবি নামানোর উপায় থাকে না
+const SB_PUB_ALL = /https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\//g;
+const hideStorage = (v) => JSON.parse(JSON.stringify(v).replace(SB_PUB_ALL, '/media/'));
+
+// গরম ফাংশনে ডেটা ১ মিনিট তাজা ধরি; তারপর পুরোনোটা দিয়েই সাথে সাথে উত্তর দিয়ে পেছনে নতুন আনি।
+// Supabase সাময়িক না পেলে এক দিন পর্যন্ত পুরোনো ডেটাতেই সাইট চলে
+const FRESH = 60e3, STALE_OK = 10 * 60e3, KEEP = 24 * 3600e3;
+const memos = new Map();
+function cached(key, fetcher) {
+  const m = memos.get(key), now = Date.now();
+  const refresh = () => {
+    if (m?.pending) return m.pending;
+    const pending = fetcher().then((data) => { memos.set(key, { at: Date.now(), data }); return data; },
+      (e) => { const old = memos.get(key); if (old) old.pending = null; throw e; });
+    memos.set(key, { ...(m || {}), pending });
+    return pending;
+  };
+  if (m?.data && now - m.at < FRESH) return Promise.resolve(m.data);
+  if (m?.data && now - m.at < STALE_OK) { refresh().catch((e) => console.error('data refresh', e.message)); return Promise.resolve(m.data); }
+  return refresh().catch((e) => { if (m?.data && now - m.at < KEEP) return m.data; throw e; });
+}
+
+// bodies=false: সংবাদের বিস্তারিত লেখা ছাড়া (প্রায় ১৩ গুণ ছোট)। শুধু RSS/llms এ পুরো লেখা লাগে
+export function loadData({ bodies = false } = {}) {
+  if (!SB_URL || !SB_KEY || !DATA_KEY) return Promise.reject(new Error('SUPABASE_URL / SUPABASE_ANON_KEY / SITE_DATA_KEY নেই'));
+  return cached(bodies ? 'full' : 'lite', async () => {
+    const d = hideStorage(await sbRpc('site_data', { p_bodies: bodies }));
+    return { settings: d.settings || null, lead: d.lead || null, ticker: d.ticker || [], videos: d.videos || [], cards: d.cards || [], categories: d.categories || null };
+  });
+}
+
+// একটা সংবাদের পুরো লেখা (সংবাদের পাতা আর ব্রাউজারে এক পাতা থেকে আরেক পাতায় গেলে)
+const ID_OK = /^[a-z0-9_-]{1,64}$/i;
+export async function cardBody(id) {
+  if (!ID_OK.test(String(id || ''))) return null;
+  if (memos.size > 600) for (const [k, v] of memos) if (k.startsWith('b:') && Date.now() - v.at > STALE_OK) memos.delete(k);
+  const body = await cached('b:' + id, async () => hideStorage({ b: await sbRpc('card_body', { p_id: id }) }).b);
+  return typeof body === 'string' ? body : null;
+}
+
+// সংবাদের পাতার জন্য: হালকা ডেটার সাথে শুধু ওই সংবাদের লেখা জুড়ে দিই
+export async function withBody(raw, id) {
+  const i = raw.cards.findIndex((c) => c.id === id);
+  if (i < 0) return raw;
+  const body = await cardBody(id).catch(() => null);
+  if (body == null) return raw;
+  const cards = raw.cards.slice(); cards[i] = { ...cards[i], body };
+  return { ...raw, cards };
 }
 
 // store.js এর sbApply এর মতো একই রূপ, View এর ফাংশনগুলো এটা চায়

@@ -1,5 +1,5 @@
 // সাইটের সব পাতা এখান থেকে যায় (vercel.json এর rewrites দেখুন)
-import { loadData, renderPage, shell, siteUrl } from './_lib/site.js';
+import { loadData, withBody, renderPage, shell, siteUrl } from './_lib/site.js';
 
 const send = (res, status, html, headers = {}) => {
   res.statusCode = status;
@@ -36,6 +36,7 @@ export default async function handler(req, res) {
   let raw;
   try {
     raw = await loadData();
+    if (page === 'news' && id) raw = await withBody(raw, id);
   } catch (e) {
     console.error('render: data', e.message);
     // সাময়িক সমস্যা: সার্চ ইঞ্জিনকে পরে আসতে বলি, মানুষ ব্রাউজারেই ডেটা পাবে

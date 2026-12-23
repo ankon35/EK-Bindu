@@ -32,6 +32,12 @@
         "hostname": "^[a-z0-9-]+\\.supabase\\.co$",
         "pathname": "^/storage/v1/object/public/.*$"
       }
+    ],
+    "localPatterns": [
+      {
+        "pathname": "^/media/.*$",
+        "search": ""
+      }
     ]
   },
   "redirects": [
