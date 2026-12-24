@@ -35,7 +35,12 @@ const View = (() => {
   // সার্ভারের পাতায় Supabase এর ঠিকানার বদলে /media/... আসে (api/media.js, Vercel এর CDN ক্যাশ থেকে)
   const MEDIA_IMG = /^\/media\/[a-z0-9_-]+\/[\w./-]+\.(jpe?g|png|webp|gif)$/i;
   const canOpt = (src) => SB_IMG.test(src || '') || MEDIA_IMG.test(src || '');
-  const opt = (src, w) => (canOpt(src) ? `/_vercel/image?url=${encodeURIComponent(src)}&w=${w}&q=70` : src);
+  // ছোট কপি আসে আমাদের /media/w<চওড়া>/ থেকে (api/media.js, CDN এ এক বছর ক্যাশ)। অ্যাডমিন পাতায় Supabase এর
+  // ঠিকানা থাকলেও একই পথে যায়। Vercel এর ইমেজ সার্ভিস আর লাগে না (ফ্রি প্ল্যানে মাসে ৫,০০০ এর সীমা)
+  const SB_IMAGES = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\//;
+  const opt = (src, w) => (MEDIA_IMG.test(src || '') ? `/media/w${w}/${src.slice(7)}`
+    : SB_IMAGES.test(src || '') ? `/media/w${w}/${src.replace(SB_IMAGES, '')}`
+    : SB_IMG.test(src || '') ? `/_vercel/image?url=${encodeURIComponent(src)}&w=${w}&q=70` : src);
   // <img> আর <link rel=preload> দুটোতে হুবহু একই srcset লাগে, না হলে ছবি দুবার নামে
   function imgSet(src, size = 'full') {
     const n = localName(src);
