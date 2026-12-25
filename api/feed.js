@@ -8,7 +8,7 @@ export default async function handler(req, res) {
     const rss = type !== 'llms' && type !== 'llms-full';
     res.statusCode = 200;
     res.setHeader('Content-Type', rss ? 'application/rss+xml; charset=utf-8' : 'text/markdown; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=1800, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600');
     res.end(rss ? feedXml(raw, base) : llmsTxt(raw, base, type === 'llms-full'));
   } catch (e) {
     console.error('feed', e.message);

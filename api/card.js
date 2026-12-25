@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   try {
     const body = await cardBody(id);
     res.statusCode = body == null ? 404 : 200;
-    res.setHeader('Cache-Control', body == null ? 'public, max-age=60, s-maxage=300' : 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', body == null ? 'public, max-age=60, s-maxage=300' : 'public, max-age=30, s-maxage=30, stale-while-revalidate=300');
     res.end(JSON.stringify(body == null ? {} : { body }));
   } catch (e) {
     console.error('card', e.message);

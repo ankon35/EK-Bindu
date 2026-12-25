@@ -45,7 +45,7 @@ export default async function handler(req, res) {
   const cat = route === 'home' ? (url.searchParams.get('cat') || '').slice(0, 60) : '';
   const { status, html } = renderPage({ raw, page, arg: id, base: siteUrl(req), cat });
   send(res, status, html, {
-    'Cache-Control': status === 200 ? 'public, max-age=0, s-maxage=60, stale-while-revalidate=600' : 'public, max-age=0, s-maxage=60',
+    'Cache-Control': status === 200 ? 'public, max-age=0, s-maxage=20, stale-while-revalidate=60' : 'public, max-age=0, s-maxage=60',
     ...(status === 404 ? { 'X-Robots-Tag': 'noindex' } : {}),
   });
 }

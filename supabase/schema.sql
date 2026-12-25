@@ -917,3 +917,54 @@ grant execute on function public.card_body(text, text) to anon, authenticated;
 
 -- সংবাদ আর লিড স্টোরি (যেখানে পুরো লেখা থাকে) anon সরাসরি পড়তে পারে না; মেম্বার পারেন
 revoke select on public.cards, public.lead_story from anon;
+
+-- ---------- কনটেন্টের ভার্সন: পাবলিশ সাথে সাথে সাইটে ----------
+-- সংবাদ, লিড স্টোরি, সেটিং, টিকার, বিভাগ বা ভিডিও বদলালেই v এক বাড়ে। সার্ভার কয়েক সেকেন্ড পরপর শুধু এই
+-- ছোট সংখ্যাটা দেখে, বদলালে তবেই পুরো ডেটা আবার আনে। কেউ সংবাদ পড়লে (views/shares বাড়লে) ভার্সন বদলায় না
+create table if not exists public.site_version (id int primary key default 1 check (id = 1), v bigint not null default 1);
+insert into public.site_version default values on conflict (id) do nothing;
+alter table public.site_version enable row level security;
+revoke all on public.site_version from anon, authenticated;
+
+create or replace function public.bump_site_version()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.site_version set v = v + 1 where id = 1;
+  return null;
+end;
+$$;
+revoke all on function public.bump_site_version() from public, anon, authenticated;
+
+drop trigger if exists site_version_bump on public.cards;
+create trigger site_version_bump after insert or delete or truncate
+  or update of status, category, frame, breaking, trending, headline, tagline, body, image, date
+  on public.cards for each statement execute function public.bump_site_version();
+do $$
+declare t text;
+begin
+  foreach t in array array['lead_story', 'settings', 'ticker_items', 'categories', 'videos'] loop
+    execute format('drop trigger if exists site_version_bump on public.%I', t);
+    execute format('create trigger site_version_bump after insert or update or delete or truncate on public.%I for each statement execute function public.bump_site_version()', t);
+  end loop;
+end $$;
+
+create or replace function public.site_version(p_key text)
+returns bigint
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_key is null or p_key is distinct from (select site_key from public.app_secret where id = 1) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return (select v from public.site_version where id = 1);
+end;
+$$;
+revoke all on function public.site_version(text) from public;
+grant execute on function public.site_version(text) to anon, authenticated;

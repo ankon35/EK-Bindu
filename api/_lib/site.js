@@ -44,22 +44,40 @@ async function sbRpc(fn, args) {
 const SB_PUB_ALL = /https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\//g;
 const hideStorage = (v) => JSON.parse(JSON.stringify(v).replace(SB_PUB_ALL, '/media/'));
 
-// গরম ফাংশনে ডেটা ১ মিনিট তাজা ধরি; তারপর পুরোনোটা দিয়েই সাথে সাথে উত্তর দিয়ে পেছনে নতুন আনি।
-// Supabase সাময়িক না পেলে এক দিন পর্যন্ত পুরোনো ডেটাতেই সাইট চলে
-const FRESH = 60e3, STALE_OK = 10 * 60e3, KEEP = 24 * 3600e3;
+// ডেটার ভার্সন (Supabase এর site_version): অ্যাডমিন কিছু পাবলিশ বা বদলালে বাড়ে। সার্ভার প্রতি ৫ সেকেন্ডে
+// একবার শুধু এই ছোট সংখ্যাটা দেখে; বদলালে তবেই পুরো ডেটা আনে। তাই পাবলিশ প্রায় সাথে সাথে সাইটে আসে,
+// আর কিছু না বদলালে Supabase থেকে বড় ডেটা আসেই না। ভার্সন দেখা না গেলে আগের মতো সময় ধরে চলে,
+// আর Supabase একেবারে না পেলে এক দিন পর্যন্ত পুরোনো ডেটাতেই সাইট চলে
+const CHECK = 5e3, FALLBACK_FRESH = 60e3, KEEP = 24 * 3600e3;
+let ver = { v: null, at: 0, pending: null };
+function siteVersion() {
+  if (ver.v != null && Date.now() - ver.at < CHECK) return Promise.resolve(ver.v);
+  if (!ver.pending) {
+    ver.pending = sbRpc('site_version', {}).then((v) => { ver = { v, at: Date.now(), pending: null }; return v; },
+      (e) => { ver.pending = null; throw e; });
+  }
+  return ver.pending;
+}
 const memos = new Map();
-function cached(key, fetcher) {
-  const m = memos.get(key), now = Date.now();
-  const refresh = () => {
-    if (m?.pending) return m.pending;
-    const pending = fetcher().then((data) => { memos.set(key, { at: Date.now(), data }); return data; },
-      (e) => { const old = memos.get(key); if (old) old.pending = null; throw e; });
-    memos.set(key, { ...(m || {}), pending });
-    return pending;
-  };
-  if (m?.data && now - m.at < FRESH) return Promise.resolve(m.data);
-  if (m?.data && now - m.at < STALE_OK) { refresh().catch((e) => console.error('data refresh', e.message)); return Promise.resolve(m.data); }
-  return refresh().catch((e) => { if (m?.data && now - m.at < KEEP) return m.data; throw e; });
+function load(key, v, fetcher) {
+  const m = memos.get(key);
+  if (m?.pending && m.pv === v) return m.pending;
+  const pending = fetcher().then((data) => { memos.set(key, { v, at: Date.now(), data }); return data; },
+    (e) => { if (m) memos.set(key, m); else memos.delete(key); if (m?.data && Date.now() - m.at < KEEP) return m.data; throw e; });
+  memos.set(key, { ...(m || {}), pending, pv: v });
+  return pending;
+}
+async function cached(key, fetcher) {
+  let v;
+  try { v = await siteVersion(); } catch (e) {
+    console.error('site version', e.message);
+    const m = memos.get(key);
+    if (m?.data && Date.now() - m.at < FALLBACK_FRESH) return m.data;
+    return load(key, null, fetcher);
+  }
+  const m = memos.get(key);
+  if (m?.data && m.v === v) return m.data;
+  return load(key, v, fetcher);
 }
 
 // bodies=false: সংবাদের বিস্তারিত লেখা ছাড়া (প্রায় ১৩ গুণ ছোট)। শুধু RSS/llms এ পুরো লেখা লাগে
@@ -75,7 +93,7 @@ export function loadData({ bodies = false } = {}) {
 const ID_OK = /^[a-z0-9_-]{1,64}$/i;
 export async function cardBody(id) {
   if (!ID_OK.test(String(id || ''))) return null;
-  if (memos.size > 600) for (const [k, v] of memos) if (k.startsWith('b:') && Date.now() - v.at > STALE_OK) memos.delete(k);
+  if (memos.size > 600) for (const [k, v] of memos) if (k.startsWith('b:') && (v.v !== ver.v || Date.now() - v.at > KEEP)) memos.delete(k);
   const body = await cached('b:' + id, async () => hideStorage({ b: await sbRpc('card_body', { p_id: id }) }).b);
   return typeof body === 'string' ? body : null;
 }
