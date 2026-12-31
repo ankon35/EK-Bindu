@@ -10,36 +10,12 @@
       "includeFiles": "{index.html,assets/icons.js,assets/store.js,assets/view.js,assets/base.css,assets/site.css}"
     }
   },
-  "images": {
-    "sizes": [
-      256,
-      384,
-      640,
-      828,
-      1080
-    ],
-    "qualities": [
-      70
-    ],
-    "formats": [
-      "image/avif",
-      "image/webp"
-    ],
-    "minimumCacheTTL": 2678400,
-    "remotePatterns": [
-      {
-        "protocol": "https",
-        "hostname": "^[a-z0-9-]+\\.supabase\\.co$",
-        "pathname": "^/storage/v1/object/public/.*$"
-      }
-    ],
-    "localPatterns": [
-      {
-        "pathname": "^/media/.*$",
-        "search": ""
-      }
-    ]
-  },
+  "crons": [
+    {
+      "path": "/api/housekeep",
+      "schedule": "23 21 * * *"
+    }
+  ],
   "redirects": [
     {
       "source": "/index.html",

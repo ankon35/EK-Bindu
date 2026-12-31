@@ -11,6 +11,9 @@ const { default: sitemap } = await import(join(root, 'api/sitemap.js'));
 const { default: feed } = await import(join(root, 'api/feed.js'));
 const { default: adsTxt } = await import(join(root, 'api/ads.js'));
 const { default: cardApi } = await import(join(root, 'api/card.js'));
+const { default: media } = await import(join(root, 'api/media.js'));
+const { default: upload } = await import(join(root, 'api/upload.js'));
+const { default: housekeep } = await import(join(root, 'api/housekeep.js'));
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const STATIC = /^\/(assets|img)\/|^\/(favicon\.ico|favicon\.svg|apple-touch-icon\.png|robots\.txt)$/;
@@ -29,15 +32,10 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   if (p.length > 1 && p.endsWith('/')) { res.writeHead(308, { Location: p.replace(/\/+$/, '') + url.search }); return res.end(); }
-  // Vercel এর ইমেজ সার্ভিস লোকালে নেই: আসল ছবিতেই পাঠিয়ে দিই
-  if (p === '/_vercel/image') {
-    const u = url.searchParams.get('url') || '';
-    if (/^\/media\//.test(u)) { res.writeHead(302, { Location: u }); return res.end(); }
-    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//.test(u)) { res.writeHead(400); return res.end(); }
-    res.writeHead(302, { Location: u }); return res.end();
-  }
-  // Vercel এ /media যায় Supabase এর images বাকেটে (vercel.json): লোকালে সেখানেই পাঠাই
-  if (p.startsWith('/media/')) { res.writeHead(302, { Location: `${process.env.SUPABASE_URL}/storage/v1/object/public/images/${p.slice(7).replace(/^(og|w\d+)\//, '')}` }); return res.end(); }
+  // vercel.json এর মতো: /media/... যায় api/media.js এ (শেয়ারের JPEG, আর পুরনো ঠিকানা R2 তে পাঠানো)
+  if (p.startsWith('/media/')) { req.url = '/api/media?p=' + encodeURIComponent(p.slice(7)); return media(req, res); }
+  if (p === '/api/upload') return upload(req, res);
+  if (p === '/api/housekeep') return housekeep(req, res);
   if (STATIC.test(p)) {
     const file = join(root, normalize(p));
     try {

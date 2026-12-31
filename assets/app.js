@@ -643,7 +643,7 @@ function bindDrop(root, onImage) {
       const url = await Live.uploadImage(data);
       onImage(url, data);
       t.textContent = 'ছবি বদলান';
-    } catch (e) { t.textContent = 'আপলোড হয়নি, আবার চেষ্টা করুন'; }
+    } catch (e) { t.textContent = e && e.user ? e.message : 'আপলোড হয়নি, আবার চেষ্টা করুন'; }
   };
   drop.onclick = () => input.click();
   drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } };
@@ -657,7 +657,7 @@ const dropHTML = (img, title = 'ছবি আপলোড করুন') => {
   return `
   <div class="drop" tabindex="0" role="button">
     <span class="drop-thumb" style="${u ? `background-image:url('${esc(u)}')` : ''}">${u ? '' : icon('upload', 20)}</span>
-    <span><span class="drop-t">${title}</span><br><span class="drop-s">টেনে এনে ছাড়ুন বা ক্লিক করুন · JPG, PNG</span></span>
+    <span><span class="drop-t">${title}</span><br><span class="drop-s">টেনে এনে ছাড়ুন বা ক্লিক করুন · JPG, PNG, WebP (নিজে থেকে WebP হয়ে যায়)</span></span>
     <input type="file" accept="image/*">
   </div>`;
 };
@@ -1186,7 +1186,7 @@ function vSite() {
       const url = await Live.uploadImage(await logoToDataURL(f), { folder: 'brand' });
       if (!/^https:\/\//.test(url)) { lt.textContent = 'ডেমো মোডে লোগো বদলানো যায় না'; return; }
       setLogo(url); lt.textContent = 'আপলোড হয়েছে, এবার সেভ করুন';
-    } catch (err) { lt.textContent = 'আপলোড হয়নি, আবার চেষ্টা করুন'; }
+    } catch (err) { lt.textContent = err && err.user ? err.message : 'আপলোড হয়নি, আবার চেষ্টা করুন'; }
   };
   ld.onclick = () => lin.click();
   ld.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); lin.click(); } };

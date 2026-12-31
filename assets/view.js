@@ -28,27 +28,23 @@ const View = (() => {
   const LOCAL = { bus: [810, 1080], office: [868, 600], flower: [640, 427], heritage: [512, 384], market: [512, 480], tourism: [640, 427] };
   const localName = (src) => { const m = /^\/img\/([a-z0-9-]+)\.jpg$/.exec(src); return m && LOCAL[m[1]] ? m[1] : null; };
   const IMG_IN = `onload="this.classList.add('in')" onerror="this.classList.add('in','bad')"`;
-  // Supabase এ আপলোড করা ছবি পুরো মাপে (গড়ে ২০০KB) আসে। Vercel এর ইমেজ সার্ভিস দরকারি চওড়ায় ছোট করে
-  // WebP/AVIF বানিয়ে পাঠায় (vercel.json এর images; চওড়াগুলো সেখানকার sizes এর সাথে মিলতে হবে)
-  const SB_IMG = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/[^\s"'<>()\\]+$/;
-  const IMG_W = [256, 384, 640, 828, 1080];
-  // সার্ভারের পাতায় Supabase এর ঠিকানার বদলে /media/... আসে (api/media.js, Vercel এর CDN ক্যাশ থেকে)
-  const MEDIA_IMG = /^\/media\/[a-z0-9_-]+\/[\w./-]+\.(jpe?g|png|webp|gif)$/i;
-  const canOpt = (src) => SB_IMG.test(src || '') || MEDIA_IMG.test(src || '');
-  // ছোট কপি আসে আমাদের /media/w<চওড়া>/ থেকে (api/media.js, CDN এ এক বছর ক্যাশ)। অ্যাডমিন পাতায় Supabase এর
-  // ঠিকানা থাকলেও একই পথে যায়। Vercel এর ইমেজ সার্ভিস আর লাগে না (ফ্রি প্ল্যানে মাসে ৫,০০০ এর সীমা)
-  const SB_IMAGES = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\//;
-  const opt = (src, w) => (MEDIA_IMG.test(src || '') ? `/media/w${w}/${src.slice(7)}`
-    : SB_IMAGES.test(src || '') ? `/media/w${w}/${src.replace(SB_IMAGES, '')}`
-    : SB_IMG.test(src || '') ? `/_vercel/image?url=${encodeURIComponent(src)}&w=${w}&q=70` : src);
+  // ছবি থাকে Cloudflare R2 তে (img.ekbindu.com): আপলোডের সময়েই দুই মাপের WebP বানানো থাকে, বড়টা ১০৮০ পিক্সেলের
+  // মধ্যে (১০০KB এর নিচে) আর ছোটটা (-sm) ৪০০ পিক্সেলের মধ্যে (৩০KB এর নিচে)। কোনো সার্ভার ছোট করে না, Cloudflare সরাসরি দেয়
+  const R2_IMG = /^https:\/\/img\.ekbindu\.com\/(cards|brand|cats)\/[\w./-]+\.webp$/;
+  const r2Small = (src) => src.replace(/\.webp$/, '-sm.webp');
+  // আগের ঠিকানা (Supabase এর images বাকেট, বা আমাদের /media/...) একই নামে R2 তে আছে, শুধু শেষে .webp
+  const OLD_IMG = /^(?:https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\/|\/media\/(?:w\d+\/)?)((?:cards|brand|cats)\/\d{4}-\d{2}-\d{2}\/[a-z0-9_-]{4,40})\.(?:jpe?g|png|gif|webp)$/i;
+  const r2 = (src) => { const m = OLD_IMG.exec(src || ''); return m ? `https://img.ekbindu.com/${m[1]}.webp` : src; };
+  const opt = (src, w) => { src = r2(src); return R2_IMG.test(src || '') && w <= 400 ? r2Small(src) : src; };
   // <img> আর <link rel=preload> দুটোতে হুবহু একই srcset লাগে, না হলে ছবি দুবার নামে
   function imgSet(src, size = 'full') {
     const n = localName(src);
     if (n) return { src, w: LOCAL[n][0], h: LOCAL[n][1], type: 'image/webp',
       set: size === 'thumb' ? `/img/${n}-200.webp 200w, /img/${n}-480.webp 480w` : `/img/${n}-480.webp 480w, /img/${n}.webp ${LOCAL[n][0]}w` };
-    if (canOpt(src)) {
-      const ws = size === 'thumb' ? [256, 384] : IMG_W;
-      return { src: opt(src, size === 'thumb' ? 256 : 640), set: ws.map((w) => `${opt(src, w)} ${w}w`).join(', ') };
+    src = r2(src);
+    if (R2_IMG.test(src || '')) {
+      const sm = r2Small(src);
+      return { src: size === 'thumb' ? sm : src, set: `${sm} 400w, ${src} 1080w` };
     }
     return { src };
   }
@@ -61,7 +57,7 @@ const View = (() => {
     return `<img src="${esc(src)}" ${attrs}>`;
   }
   // ক্যানভাসে আঁকার ছবি: ছোট ক্যানভাসে ছোট ছবি; পুরো ১০৮০ মাপে (ডাউনলোড) আসল ছবিই
-  const best = (src, w = 1080) => { const n = localName(src); return n ? `/img/${n}.webp` : w < 1080 ? opt(src, w) : src; };
+  const best = (src, w = 1080) => { const n = localName(src); return n ? `/img/${n}.webp` : opt(src, w); };
   // বড় ছবির পেছনে একই ছবি ঝাপসা করে: লম্বাটে ছবি পুরোটা দেখানোর সময় দুই পাশের ফাঁকা জায়গা ভরে
   const cssUrl = (u) => String(u).replace(/["'()\\\s<>]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
   const backdropSrc = (src) => { const n = localName(src); return n ? `/img/${n}-200.webp` : opt(src, 256); };
@@ -74,7 +70,7 @@ const View = (() => {
     const i = name.trimEnd().lastIndexOf(' ');
     return i > 0 ? [name.slice(0, i + 1), name.slice(i + 1)] : [name, ''];
   };
-  const logoSrc = (s) => { const u = safeImg(s && s.logo); return /^https:\/\/[^\s"'<>()\\]+$/.test(u) || MEDIA_IMG.test(u) ? u : ''; };
+  const logoSrc = (s) => { const u = r2(safeImg(s && s.logo)); return /^https:\/\/[^\s"'<>()\\]+$/.test(u) ? u : ''; };
   const imgMeta = (src) => { const n = localName(src); return n ? { w: LOCAL[n][0], h: LOCAL[n][1] } : null; };
 
   const BURST = 'M32 6L39.08 14.91L50.38 13.62L49.09 24.92L58 32L49.09 39.08L50.38 50.38L39.08 49.09L32 58L24.92 49.09L13.62 50.38L14.91 39.08L6 32L14.91 24.92L13.62 13.62L24.92 14.91Z';

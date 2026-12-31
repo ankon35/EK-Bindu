@@ -390,22 +390,13 @@ create policy "admin delete" on public.cards for delete to authenticated
   using ((select public.has_perm('cards_all')) or ((select public.has_perm('cards')) and created_by = (select auth.uid())));
 
 -- ---------- ছবির স্টোরেজ ----------
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('images', 'images', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do nothing;
-
+-- ছবি এখন Cloudflare R2 তে (নিচে "ছবি Cloudflare R2 তে" অংশ)। Supabase Storage এ কেউ কিছু লিখতে বা পড়তে পারে না,
+-- যাতে Supabase এর স্টোরেজ আর ব্যান্ডউইথের সীমা খরচ না হয়
 drop policy if exists "images public read" on storage.objects;
-create policy "images public read" on storage.objects for select to anon, authenticated
-  using (bucket_id = 'images');
 drop policy if exists "images admin insert" on storage.objects;
-create policy "images admin insert" on storage.objects for insert to authenticated
-  with check (bucket_id = 'images' and public.is_admin());
 drop policy if exists "images admin update" on storage.objects;
-create policy "images admin update" on storage.objects for update to authenticated
-  using (bucket_id = 'images' and public.is_super());
 drop policy if exists "images admin delete" on storage.objects;
-create policy "images admin delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'images' and public.is_super());
+update storage.buckets set public = false where id = 'images';
 
 -- ---------- লাইভ আপডেট (Realtime) ----------
 -- পাবলিশ করলে খোলা সাইট নিজে থেকে আপডেট হয়
@@ -868,18 +859,21 @@ grant execute on function public.leaderboard(text) to authenticated;
 alter table public.app_secret add column if not exists site_key text not null
   default replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
 
+-- প্রতিবার কত বড় ডেটা গেল তা usage_month এ যোগ হয় (Supabase এর মাসিক ডেটা সীমার হিসাব, নিচে usage_limits)
 create or replace function public.site_data(p_key text, p_bodies boolean default false)
 returns jsonb
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
+declare out jsonb;
 begin
   if p_key is null or p_key is distinct from (select site_key from public.app_secret where id = 1) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  return jsonb_build_object(
+  out := jsonb_build_object(
+    'saver', coalesce((select u.saver from public.usage_month u where u.month = date_trunc('month', now() at time zone 'utc')::date), false),
     'settings', (select to_jsonb(s) from (select name, suffix, about, url, location, editor, owners, ads_client, ads_slots, socials, links, logo
                  from public.settings where id = 1) s),
     'lead', (select to_jsonb(l) from public.lead_story l where id = 1),
@@ -887,29 +881,59 @@ begin
     'videos', coalesce((select jsonb_agg(jsonb_build_object('yt_id', v.yt_id, 'title', v.title, 'duration', v.duration) order by v.position) from public.videos v), '[]'::jsonb),
     'categories', coalesce((select jsonb_agg(jsonb_build_object('name', c.name, 'slug', c.slug, 'icon', c.icon, 'blurb', c.blurb, 'image', c.image,
                    'fb_name', c.fb_name, 'fb_url', c.fb_url) order by c.position) from public.categories c), '[]'::jsonb),
+    -- পুরো লেখা শুধু নতুন ১০০টার (RSS এ ৫০, llms-full.txt এ ১০০ লাগে); বাকিগুলোর লেখা আলাদা করে আসে
     'cards', coalesce((select jsonb_agg(x.j order by x.date desc, x.id desc) from (
        select c.date, c.id, jsonb_build_object('id', c.id, 'status', c.status, 'category', c.category, 'frame', c.frame, 'breaking', c.breaking,
          'trending', c.trending, 'headline', c.headline, 'tagline', c.tagline, 'image', c.image, 'date', c.date, 'shares', c.shares,
          'views', c.views, 'updated_at', c.updated_at, 'created_at', c.created_at)
-         || case when p_bodies then jsonb_build_object('body', c.body) else '{}'::jsonb end as j
-       from public.cards c where c.status = 'published' order by c.date desc, c.id desc limit 500) x), '[]'::jsonb));
+         || case when p_bodies and c.rn <= 100 then jsonb_build_object('body', c.body) else '{}'::jsonb end as j
+       from (select c.*, row_number() over (order by c.date desc, c.id desc) rn from public.cards c where c.status = 'published'
+             order by c.date desc, c.id desc limit 500) c) x), '[]'::jsonb));
+  perform public.usage_add(0, octet_length(out::text) + 700, 0);
+  return out;
 end;
 $$;
 
 create or replace function public.card_body(p_key text, p_id text)
 returns text
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
+declare b text;
 begin
   if p_key is null or p_key is distinct from (select site_key from public.app_secret where id = 1) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  return (select coalesce(c.body, '') from public.cards c where c.id = p_id and c.status = 'published');
+  b := (select coalesce(c.body, '') from public.cards c where c.id = p_id and c.status = 'published');
+  perform public.usage_add(0, coalesce(octet_length(b), 0) + 700, 0);
+  return b;
 end;
 $$;
+-- নতুন ৫০০টার বাইরের পুরনো সংবাদ: কেউ পুরনো লিংকে এলে পুরো সংবাদটা আলাদা করে
+create or replace function public.card_full(p_key text, p_id text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare out jsonb;
+begin
+  if p_key is null or p_key is distinct from (select site_key from public.app_secret where id = 1) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  out := (select jsonb_build_object('id', c.id, 'status', c.status, 'category', c.category, 'frame', c.frame, 'breaking', c.breaking,
+         'trending', c.trending, 'headline', c.headline, 'tagline', c.tagline, 'image', c.image, 'date', c.date, 'shares', c.shares,
+         'views', c.views, 'updated_at', c.updated_at, 'created_at', c.created_at, 'body', c.body)
+         from public.cards c where c.id = p_id and c.status = 'published');
+  perform public.usage_add(0, coalesce(octet_length(out::text), 0) + 700, 0);
+  return out;
+end;
+$$;
+revoke all on function public.card_full(text, text) from public;
+grant execute on function public.card_full(text, text) to anon, authenticated;
 revoke all on function public.site_data(text, boolean) from public;
 revoke all on function public.card_body(text, text) from public;
 grant execute on function public.site_data(text, boolean) to anon, authenticated;
@@ -952,10 +976,11 @@ begin
   end loop;
 end $$;
 
+-- এটা কয়েক সেকেন্ড পরপর আসে। প্রতিবার লেখার বদলে ৫০ বারে একবার (গড়ে) ৫০টার হিসাব একসাথে যোগ হয়
 create or replace function public.site_version(p_key text)
 returns bigint
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -963,8 +988,348 @@ begin
   if p_key is null or p_key is distinct from (select site_key from public.app_secret where id = 1) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  if random() < 0.02 then perform public.usage_add(0, 50 * 700, 0); end if;
   return (select v from public.site_version where id = 1);
 end;
 $$;
 revoke all on function public.site_version(text) from public;
 grant execute on function public.site_version(text) to anon, authenticated;
+
+-- =====================================================================
+-- ছবি Cloudflare R2 তে (img.ekbindu.com), আর বিনামূল্যের সীমার ৯০% পাহারা
+-- ---------------------------------------------------------------------
+-- ছবি Supabase এ থাকে না: Vercel (api/upload.js) WebP বানিয়ে R2 তে রাখে, এখানে শুধু লিংক আর মাপের হিসাব।
+-- usage_limits এ প্রতিটা সেবার বিনামূল্যের সীমা। কোনোটা ৯০% (threshold) ছাড়ালে পুরনো জিনিস মুছে
+-- ৮০% (target) এ নামানো হয়: ডেটাবেসে আগে পুরনো পেজভিউ, তারপর সবচেয়ে পুরনো সংবাদ;
+-- R2 তে আগে কোথাও ব্যবহার না হওয়া ছবি, তারপর সবচেয়ে পুরনো সংবাদের ছবি। কী মোছা হলো guard_log এ থাকে।
+-- =====================================================================
+create extension if not exists pgstattuple with schema extensions;
+create extension if not exists pg_cron;
+
+create table if not exists public.usage_limits (
+  id           int primary key default 1 check (id = 1),
+  db_bytes     bigint  not null default 500 * 1024 * 1024,          -- Supabase Free: ডেটাবেস ৫০০ MB
+  egress_bytes bigint  not null default 5::bigint * 1024 * 1024 * 1024, -- Supabase Free: মাসে ৫ GB ডেটা বাইরে যাওয়া
+  r2_bytes     bigint  not null default 10::bigint * 1024 * 1024 * 1024, -- R2 Free: ১০ GB
+  r2_class_a   bigint  not null default 1000000,                    -- R2 Free: মাসে ১০ লাখ লেখা/মোছা/তালিকা
+  threshold    numeric not null default 0.9,
+  target       numeric not null default 0.8,
+  media_base   text    not null default 'https://img.ekbindu.com/'
+);
+insert into public.usage_limits default values on conflict (id) do nothing;
+
+create table if not exists public.usage_month (
+  month           date primary key,
+  r2_class_a      bigint  not null default 0,  -- আমাদের করা লেখা/মোছা/তালিকা
+  r2_bytes_actual bigint,                      -- R2 এর আসল মোট মাপ (রোজ মিলিয়ে নেওয়া হয়)
+  egress_est      bigint  not null default 0,  -- সার্ভারকে পাঠানো ডেটার আনুমানিক হিসাব
+  saver           boolean not null default false, -- ডেটা সীমা ৯০% ছাড়ালে: সার্ভার কম ঘন ঘন দেখে, পাঠক গোনা বন্ধ
+  updated_at      timestamptz not null default now()
+);
+
+create table if not exists public.media_files (
+  key        text primary key,          -- cards/2026-12-31/abc.webp (ছোট কপি একই নামে -sm.webp)
+  bytes      integer not null,          -- দুই কপি মিলিয়ে
+  pending    boolean not null default false, -- আপলোড চলছে
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  deleted_at timestamptz                -- R2 থেকে মোছা হলে
+);
+create index if not exists media_files_live_idx on public.media_files (created_at) where deleted_at is null;
+
+create table if not exists public.guard_log (
+  id     bigint generated always as identity primary key,
+  at     timestamptz not null default now(),
+  what   text not null,
+  detail jsonb not null default '{}'::jsonb
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['usage_limits', 'usage_month', 'media_files', 'guard_log'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+create or replace function public.month0() returns date language sql stable set search_path = '' as $$
+  select date_trunc('month', now() at time zone 'utc')::date;
+$$;
+
+create or replace function public.usage_add(p_class_a bigint default 0, p_egress bigint default 0, p_r2_bytes bigint default 0)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.usage_month as u (month, r2_class_a, egress_est, r2_bytes_actual)
+  values (public.month0(), p_class_a, p_egress, nullif(greatest(p_r2_bytes, 0), 0))
+  on conflict (month) do update set r2_class_a = u.r2_class_a + p_class_a, egress_est = u.egress_est + p_egress,
+    r2_bytes_actual = case when u.r2_bytes_actual is null then u.r2_bytes_actual else greatest(u.r2_bytes_actual + p_r2_bytes, 0) end,
+    updated_at = now();
+$$;
+
+-- ডেটাবেসের আসল ব্যবহৃত জায়গা: মোট মাপ থেকে বড় টেবিলের খালি ও মুছে ফেলা সারির জায়গা বাদ
+-- (মুছলে Postgres জায়গাটা ফেরত দেয় না, আবার ব্যবহার করে)
+create or replace function public.db_used_bytes()
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare total bigint := pg_database_size(current_database()); free bigint := 0; r record; f bigint;
+begin
+  for r in select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r' and pg_relation_size(c.oid) > 4 * 1024 * 1024 loop
+    begin
+      select (s.approx_free_space + s.dead_tuple_len)::bigint into f from extensions.pgstattuple_approx(r.oid) s;
+      free := free + coalesce(f, 0);
+    exception when others then null;
+    end;
+  end loop;
+  return greatest(total - free, 0);
+end;
+$$;
+
+create or replace function public.media_key(u text) returns text language sql stable set search_path = '' as $$
+  select case when u like (select media_base from public.usage_limits where id = 1) || '%'
+              then substr(u, length((select media_base from public.usage_limits where id = 1)) + 1) end;
+$$;
+
+-- কোথাও ব্যবহার হচ্ছে এমন ছবি
+create or replace function public.media_refs() returns table (k text) language sql stable security definer set search_path = '' as $$
+  select x.k from (
+    select public.media_key(image) k from public.cards where image <> ''
+    union select public.media_key(image) from public.categories where image <> ''
+    union select public.media_key(image) from public.lead_story
+    union select public.media_key(logo) from public.settings) x
+  where x.k is not null;
+$$;
+
+-- R2 তে জায়গা বানানো: আগে কোথাও ব্যবহার না হওয়া ছবি, তারপর সবচেয়ে পুরনো সংবাদের ছবি (সংবাদের লেখা থাকে)।
+-- ফেরত দেয় মোছার তালিকা; ডাকছে যে সার্ভার, সে R2 থেকে মুছে দেয়
+create or replace function public.media_make_room(p_need bigint)
+returns text[]
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare freed bigint := 0; r record; keys text[] := '{}'; cleared int := 0; b bigint;
+begin
+  for r in select f.key, f.bytes from public.media_files f
+           where f.deleted_at is null and not f.pending and not exists (select 1 from public.media_refs() m where m.k = f.key)
+           order by f.created_at loop
+    exit when freed >= p_need;
+    keys := keys || r.key; freed := freed + r.bytes;
+  end loop;
+  while freed < p_need loop
+    select public.media_key(c.image) k into r from public.cards c
+      where public.media_key(c.image) is not null and not (public.media_key(c.image) = any (keys))
+      order by c.created_at limit 1;
+    exit when not found;
+    update public.cards set image = '' where public.media_key(image) = r.k;
+    cleared := cleared + 1;
+    if not exists (select 1 from public.media_refs() m where m.k = r.k) then
+      select bytes into b from public.media_files where key = r.k and deleted_at is null;
+      keys := keys || r.k; freed := freed + coalesce(b, 0);
+    end if;
+  end loop;
+  if cardinality(keys) > 0 then
+    update public.media_files set deleted_at = now() where key = any (keys);
+    perform public.usage_add(2 * cardinality(keys), 0, -freed);
+    insert into public.guard_log (what, detail) values ('r2', jsonb_build_object('need', p_need, 'freed', freed, 'files', cardinality(keys), 'cards_image_removed', cleared));
+  end if;
+  return keys;
+end;
+$$;
+
+-- আপলোড শুরু (অ্যাডমিনের নিজের লগইন দিয়ে)। নাম ঠিক করে, সীমা দেখে; দরকার হলে জায়গা বানায়
+create or replace function public.media_begin(p_folder text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare uid uuid := auth.uid(); lim public.usage_limits; m public.usage_month; live bigint; k text; del text[] := '{}';
+  reserve constant bigint := 160000;
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if not public.rate_ok('up:' || uid, 120, interval '1 hour') then
+    raise exception 'এক ঘণ্টায় অনেক বেশি ছবি আপলোড হয়েছে, একটু পরে চেষ্টা করুন' using errcode = 'P0001';
+  end if;
+  select * into lim from public.usage_limits where id = 1;
+  perform public.usage_add(0, 0, 0);
+  select * into m from public.usage_month where month = public.month0();
+  if m.r2_class_a + 4 > lim.threshold * lim.r2_class_a then
+    raise exception 'এই মাসের ছবি আপলোডের সীমা ৯০%% এ পৌঁছেছে' using errcode = 'P0001';
+  end if;
+  live := greatest(coalesce((select sum(bytes) from public.media_files where deleted_at is null), 0), coalesce(m.r2_bytes_actual, 0));
+  if live + reserve > lim.threshold * lim.r2_bytes then
+    del := public.media_make_room(live + reserve - (lim.target * lim.r2_bytes)::bigint);
+  end if;
+  k := (case when p_folder in ('cards', 'brand', 'cats') then p_folder else 'cards' end) || '/'
+       || to_char(now() at time zone 'utc', 'YYYY-MM-DD') || '/' || encode(extensions.gen_random_bytes(9), 'hex') || '.webp';
+  insert into public.media_files (key, bytes, pending, created_by) values (k, reserve, true, uid);
+  return jsonb_build_object('key', k, 'url', lim.media_base || k, 'delete', to_jsonb(del));
+end;
+$$;
+
+create or replace function public.media_commit(p_key text, p_bytes integer)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.media_files set bytes = greatest(p_bytes, 1), pending = false
+  where key = p_key and pending and created_by = auth.uid();
+  if found then perform public.usage_add(2, 0, p_bytes); end if;
+end;
+$$;
+
+create or replace function public.media_abort(p_key text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  delete from public.media_files where key = p_key and pending and created_by = auth.uid();
+$$;
+
+create or replace function public.server_key_ok(p_key text) returns boolean language sql stable security definer set search_path = '' as $$
+  select p_key is not null and p_key = (select site_key from public.app_secret where id = 1);
+$$;
+
+-- রোজের পরিষ্কার (সার্ভার, গোপন site_key দিয়ে): দুই দিনের বেশি পুরনো, কোথাও ব্যবহার না হওয়া ছবির তালিকা
+create or replace function public.media_orphans(p_key text)
+returns text[]
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.server_key_ok(p_key) then raise exception 'not allowed' using errcode = '42501'; end if;
+  delete from public.media_files where pending and created_at < now() - interval '1 day' and deleted_at is null
+    and not exists (select 1 from public.media_refs() m where m.k = key);
+  return coalesce((select array_agg(f.key order by f.created_at) from (
+    select key, created_at from public.media_files f where f.deleted_at is null and not f.pending and f.created_at < now() - interval '2 days'
+      and not exists (select 1 from public.media_refs() m where m.k = f.key) limit 500) f), '{}');
+end;
+$$;
+
+-- R2 থেকে মোছা হয়ে গেলে, আর R2 এর আসল মোট মাপ (রোজ)
+create or replace function public.media_deleted(p_key text, p_keys text[], p_r2_bytes bigint default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare freed bigint;
+begin
+  if not public.server_key_ok(p_key) then raise exception 'not allowed' using errcode = '42501'; end if;
+  with d as (update public.media_files set deleted_at = now() where key = any (coalesce(p_keys, '{}')) and deleted_at is null returning bytes)
+  select coalesce(sum(bytes), 0) into freed from d;
+  perform public.usage_add(2 * coalesce(cardinality(p_keys), 0) + 1, 0, -freed);
+  if p_r2_bytes is not null then update public.usage_month set r2_bytes_actual = p_r2_bytes where month = public.month0(); end if;
+  return public.usage_report_raw();
+end;
+$$;
+
+-- ডেটাবেস পাহারা (রোজ pg_cron থেকে)। ৯০% ছাড়ালে: আগে ৩০ দিনের, তারপর ৭ দিনের বেশি পুরনো পেজভিউ, তারপরও না হলে
+-- সবচেয়ে পুরনো সংবাদ (নতুন ৫০টা সবসময় থাকে)। মোছা জায়গা রাতের VACUUM এর পরে আবার কাজে লাগে।
+-- ডেটা সীমার (egress) হিসাবও এখানে: ৯০% ছাড়ালে saver চালু
+create or replace function public.db_guard()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare lim public.usage_limits; used bigint; need bigint; n bigint; avg_row numeric; pv_del bigint := 0; c_del bigint := 0; keep interval;
+  egress bigint; v_saver boolean;
+begin
+  select * into lim from public.usage_limits where id = 1;
+  delete from public.rate_hits where at < now() - interval '1 day';
+  perform public.usage_add(0, 0, 0);
+  -- পাঠকের ব্রাউজার থেকে আসা ছোট ছোট অনুরোধ (track_view, track_time): প্রতি পেজভিউ ~১.৫KB ধরে
+  egress := (select egress_est from public.usage_month where month = public.month0())
+          + 1500 * (select count(*) from public.page_views where at >= public.month0());
+  v_saver := egress > lim.threshold * lim.egress_bytes;
+  update public.usage_month set saver = v_saver, updated_at = now() where month = public.month0();
+  used := public.db_used_bytes();
+  if used > lim.threshold * lim.db_bytes then
+    need := used - (lim.target * lim.db_bytes)::bigint;
+    select count(*) into n from public.page_views;
+    if n > 0 then
+      avg_row := pg_total_relation_size('public.page_views')::numeric / n;
+      foreach keep in array array[interval '30 days', interval '7 days'] loop
+        exit when need <= 0;
+        with d as (delete from public.page_views where id in (
+          select id from public.page_views where at < now() - keep order by id limit ceil(need / avg_row)::bigint) returning 1)
+        select count(*) into n from d;
+        pv_del := pv_del + n; need := need - (n * avg_row)::bigint;
+      end loop;
+    end if;
+    if need > 0 then
+      select count(*) into n from public.cards;
+      avg_row := pg_total_relation_size('public.cards')::numeric / greatest(n, 1);
+      with d as (delete from public.cards where id in (
+        select id from public.cards order by created_at limit least(ceil(need / avg_row)::bigint, greatest(n - 50, 0))) returning 1)
+      select count(*) into c_del from d;
+    end if;
+    insert into public.guard_log (what, detail) values ('db', jsonb_build_object('used', used, 'page_views_deleted', pv_del, 'cards_deleted', c_del));
+  end if;
+  return jsonb_build_object('db_used', used, 'egress_est', egress, 'saver', v_saver, 'page_views_deleted', pv_del, 'cards_deleted', c_del);
+end;
+$$;
+
+create or replace function public.usage_report_raw()
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'db_used', public.db_used_bytes(), 'db_limit', l.db_bytes,
+    'r2_tracked', (select coalesce(sum(bytes), 0) from public.media_files where deleted_at is null),
+    'r2_actual', m.r2_bytes_actual, 'r2_limit', l.r2_bytes,
+    'r2_class_a', coalesce(m.r2_class_a, 0), 'r2_class_a_limit', l.r2_class_a,
+    'egress_est', coalesce(m.egress_est, 0) + 1500 * (select count(*) from public.page_views where at >= public.month0()), 'egress_limit', l.egress_bytes,
+    'saver', coalesce(m.saver, false), 'threshold', l.threshold,
+    'recent_guard', (select coalesce(jsonb_agg(to_jsonb(g) order by g.id desc), '[]'::jsonb) from (select * from public.guard_log order by id desc limit 5) g))
+  from public.usage_limits l left join public.usage_month m on m.month = public.month0() where l.id = 1;
+$$;
+
+-- সুপার অ্যাডমিন ড্যাশবোর্ডে দেখতে পারেন
+create or replace function public.usage_report()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_super() then raise exception 'not allowed' using errcode = '42501'; end if;
+  return public.usage_report_raw();
+end;
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['month0()', 'usage_add(bigint, bigint, bigint)', 'db_used_bytes()', 'media_key(text)', 'media_refs()',
+    'media_make_room(bigint)', 'server_key_ok(text)', 'db_guard()', 'usage_report_raw()'] loop
+    execute 'revoke all on function public.' || f || ' from public, anon, authenticated';
+  end loop;
+  foreach f in array array['media_begin(text)', 'media_commit(text, integer)', 'media_abort(text)', 'usage_report()'] loop
+    execute 'revoke all on function public.' || f || ' from public, anon';
+    execute 'grant execute on function public.' || f || ' to authenticated';
+  end loop;
+  foreach f in array array['media_orphans(text)', 'media_deleted(text, text[], bigint)'] loop
+    execute 'revoke all on function public.' || f || ' from public';
+    execute 'grant execute on function public.' || f || ' to anon, authenticated';
+  end loop;
+end $$;
+
+-- রোজ রাতে (বাংলাদেশ সময় ৩টার দিকে): পাহারা, তারপর খালি জায়গা ফেরত পাওয়ার VACUUM
+select cron.schedule('ekb-db-guard', '47 20 * * *', 'select public.db_guard()');
+select cron.schedule('ekb-vacuum', '7 21 * * *', 'vacuum (analyze) public.page_views, public.cards, public.rate_hits, public.media_files');

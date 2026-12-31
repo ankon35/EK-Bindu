@@ -48,10 +48,12 @@ const hideStorage = (v) => JSON.parse(JSON.stringify(v).replace(SB_PUB_ALL, '/me
 // একবার শুধু এই ছোট সংখ্যাটা দেখে; বদলালে তবেই পুরো ডেটা আনে। তাই পাবলিশ প্রায় সাথে সাথে সাইটে আসে,
 // আর কিছু না বদলালে Supabase থেকে বড় ডেটা আসেই না। ভার্সন দেখা না গেলে আগের মতো সময় ধরে চলে,
 // আর Supabase একেবারে না পেলে এক দিন পর্যন্ত পুরোনো ডেটাতেই সাইট চলে
-const CHECK = 5e3, FALLBACK_FRESH = 60e3, KEEP = 24 * 3600e3;
+// Supabase এর মাসিক ডেটা সীমা ৯০% ছাড়ালে (site_data এর saver) ৫ সেকেন্ডের বদলে ৬০ সেকেন্ডে একবার দেখি
+const CHECK = 5e3, SAVER_CHECK = 60e3, FALLBACK_FRESH = 60e3, KEEP = 24 * 3600e3;
+let checkMs = CHECK;
 let ver = { v: null, at: 0, pending: null };
 function siteVersion() {
-  if (ver.v != null && Date.now() - ver.at < CHECK) return Promise.resolve(ver.v);
+  if (ver.v != null && Date.now() - ver.at < checkMs) return Promise.resolve(ver.v);
   if (!ver.pending) {
     ver.pending = sbRpc('site_version', {}).then((v) => { ver = { v, at: Date.now(), pending: null }; return v; },
       (e) => { ver.pending = null; throw e; });
@@ -85,7 +87,9 @@ export function loadData({ bodies = false } = {}) {
   if (!SB_URL || !SB_KEY || !DATA_KEY) return Promise.reject(new Error('SUPABASE_URL / SUPABASE_ANON_KEY / SITE_DATA_KEY নেই'));
   return cached(bodies ? 'full' : 'lite', async () => {
     const d = hideStorage(await sbRpc('site_data', { p_bodies: bodies }));
-    return { settings: d.settings || null, lead: d.lead || null, ticker: d.ticker || [], videos: d.videos || [], cards: d.cards || [], categories: d.categories || null };
+    checkMs = d.saver ? SAVER_CHECK : CHECK;
+    return { settings: d.settings || null, lead: d.lead || null, ticker: d.ticker || [], videos: d.videos || [], cards: d.cards || [], categories: d.categories || null,
+      saver: !!d.saver };
   });
 }
 
@@ -93,15 +97,20 @@ export function loadData({ bodies = false } = {}) {
 const ID_OK = /^[a-z0-9_-]{1,64}$/i;
 export async function cardBody(id) {
   if (!ID_OK.test(String(id || ''))) return null;
-  if (memos.size > 600) for (const [k, v] of memos) if (k.startsWith('b:') && (v.v !== ver.v || Date.now() - v.at > KEEP)) memos.delete(k);
+  if (memos.size > 600) for (const [k, v] of memos) if (/^[bc]:/.test(k) && (v.v !== ver.v || Date.now() - v.at > KEEP)) memos.delete(k);
   const body = await cached('b:' + id, async () => hideStorage({ b: await sbRpc('card_body', { p_id: id }) }).b);
   return typeof body === 'string' ? body : null;
 }
 
 // সংবাদের পাতার জন্য: হালকা ডেটার সাথে শুধু ওই সংবাদের লেখা জুড়ে দিই
+// সার্ভারের তালিকায় নতুন ৫০০টা সংবাদ থাকে; তার চেয়ে পুরনো সংবাদের লিংকে এলে পুরো সংবাদটা আলাদা করে আনি (card_full)
 export async function withBody(raw, id) {
   const i = raw.cards.findIndex((c) => c.id === id);
-  if (i < 0) return raw;
+  if (i < 0) {
+    if (!ID_OK.test(String(id || ''))) return raw;
+    const c = await cached('c:' + id, async () => hideStorage({ c: await sbRpc('card_full', { p_id: id }) }).c).catch(() => null);
+    return c && c.id ? { ...raw, cards: [...raw.cards, c] } : raw;
+  }
   const body = await cardBody(id).catch(() => null);
   if (body == null) return raw;
   const cards = raw.cards.slice(); cards[i] = { ...cards[i], body };
@@ -132,6 +141,10 @@ export function siteUrl(req) {
 // তাই Facebook এর বট বারবার নামালেও Supabase এর ব্যান্ডউইথ খরচ হয় না
 const SB_PUB = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\//;
 const abs = (base, u) => (SB_PUB.test(u) ? base + '/media/' + u.replace(SB_PUB, '') : /^https?:\/\//.test(u) ? u : base + (u.startsWith('/') ? u : '/' + u));
+// শেয়ারের প্রিভিউয়ের ছবি: R2 এর WebP (img.ekbindu.com) বা /media/... এর বদলে আমাদের /media/og/... থেকে JPEG
+// (সব অ্যাপ WebP প্রিভিউ দেখায় না)। Vercel এর CDN এ এক বছর থাকে, তাই বট বারবার নামালেও খরচ নেই
+const R2_PUB = /^https:\/\/img\.ekbindu\.com\//;
+const ogImg = (base, u) => (R2_PUB.test(u) ? base + '/media/og/' + u.replace(R2_PUB, '') : u.startsWith(base + '/media/') ? u.replace(base + '/media/', base + '/media/og/') : u);
 
 /* ---------- HTML ভরাট ---------- */
 // id দেওয়া খালি ট্যাগের ভেতরে লেখা বসায়: <ol id="x"></ol> → <ol id="x">…</ol>
@@ -240,7 +253,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
   h = hidden(h, 'pageNews', pageKind !== 'news');
 
   // শেয়ার করলে (WhatsApp, Facebook) যে ছবি দেখায়: অ্যাডমিনে আপলোড করা লোগো, না থাকলে সাইটের সাধারণ ছবি
-  const ogDefault = logo ? { image: abs(base, logo), card: 'summary' } : { image: base + '/img/og-default.jpg?v=2', w: 1200, h: 630 };
+  const ogDefault = logo ? { image: ogImg(base, abs(base, logo)), card: 'summary' } : { image: base + '/img/og-default.jpg?v=2', w: 1200, h: 630 };
   let jsonld = [], og = { type: 'website', site: brand, ...ogDefault }, preloadImg = '';
   if (status === 404) {
     h = fill(h, 'story', View.notFound(pub));
@@ -297,7 +310,7 @@ export function renderPage({ raw, page, arg, base, cat = '' }) {
     const img = d.img ? abs(base, d.img) : ogDefault.image;
     const im = d.img && View.imgMeta(d.img);
     // শেয়ারের প্রিভিউয়ে ছোট কপি (/media/og/...): বট বারবার নামালেও ব্যান্ডউইথ কম লাগে
-    const small = img.includes('/media/') ? img.replace('/media/', '/media/og/') : img;
+    const small = d.img ? ogImg(base, img) : img;
     const k = small !== img && im?.w && im?.h ? Math.min(1, 1200 / im.w, 1200 / im.h) : 1;
     const ogSize = im?.w && im?.h ? { w: Math.round(im.w * k), h: Math.round(im.h * k) } : {};
     og = { type: 'article', site: brand, ...(d.img ? { image: small, ...ogSize, alt: d.title } : ogDefault), section: d.cat,

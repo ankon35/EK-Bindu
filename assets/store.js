@@ -245,6 +245,8 @@ const Live = (() => {
   // সার্ভার পাতার সাথে ডেটা পাঠালে শুরুতেই সেটা দেখাই, Supabase পরে ধীরে লোড হয়
   const boot = typeof window !== 'undefined' && window.__NC_DATA__;
   if (boot) { sbApply(boot); siteReady = true; lastSig = sig(); }
+  // Supabase এর মাসিক ডেটা সীমা ৯০% ছাড়ালে সার্ভার saver পাঠায়: তখন পাঠক গোনা বন্ধ থাকে (মাস শেষে আবার চালু)
+  const saver = !!(boot && boot.saver);
   // যে পাতায় পুরো ডেটা লাগে (সংবাদের বিস্তারিত, অ্যাডমিন) সেখান থেকে ডাকা হয়
   function ensureFull(need = true) {
     if (full) return true;
@@ -346,7 +348,7 @@ const Live = (() => {
   }
   // পাতা খোলা লেখে; ফেরত দেয় সারির আইডি, পরে পড়ার সময় পাঠাতে
   function track(path, cardId) {
-    if (isBot()) return Promise.resolve(null);
+    if (isBot() || saver) return Promise.resolve(null);
     const bump = !!cardId && cardId !== 'lead' && firstReadSoon(cardId);
     if (mode === 'supabase') {
       const args = { p_visitor: visitorId(), p_path: path, p_card: cardId || null, p_bump: bump };
@@ -359,7 +361,7 @@ const Live = (() => {
   }
   // পাতা বন্ধ হওয়ার মুহূর্তেও পৌঁছায় (keepalive)
   function trackTime(id, seconds, leaving) {
-    if (!id || mode !== 'supabase') return;
+    if (!id || mode !== 'supabase' || saver) return;
     const args = { p_id: id, p_visitor: visitorId(), p_seconds: Math.max(0, Math.min(1800, Math.round(seconds))) };
     // পাতা বন্ধের মুহূর্তে বা লাইব্রেরি আসার আগে: সরাসরি REST (keepalive)
     if (leaving || !sb) { rpcFetch('track_time', args, leaving); return; }
@@ -474,14 +476,22 @@ const Live = (() => {
     await sbAuth(); await sbLoad();
   }
 
-  /* ছবি: Supabase স্টোরেজ, নাহলে (ডেমো) ডেটা URL */
+  /* ছবি: সার্ভার (api/upload.js) WebP বানিয়ে Cloudflare R2 তে রাখে, ফেরত দেয় img.ekbindu.com এর লিংক।
+     নাহলে (ডেমো) ডেটা URL */
   async function uploadImage(dataURL, { folder = 'cards' } = {}) {
     const blob = await (await fetch(dataURL)).blob();
     if (mode === 'supabase') {
-      const png = blob.type === 'image/png';
-      const path = `${folder}/${new Date().toISOString().slice(0, 10)}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${png ? 'png' : 'jpg'}`;
-      sbOk(await sb.storage.from('images').upload(path, blob, { contentType: png ? 'image/png' : 'image/jpeg', cacheControl: '31536000' }));
-      return sb.storage.from('images').getPublicUrl(path).data.publicUrl;
+      const fail = (m) => Object.assign(new Error(m), { user: true });
+      const token = sb && (await sb.auth.getSession()).data?.session?.access_token;
+      if (!token) throw fail('আবার লগইন করুন');
+      let r;
+      try {
+        r = await fetch('/api/upload?folder=' + encodeURIComponent(folder), { method: 'POST', body: blob,
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': blob.type || 'image/jpeg' } });
+      } catch (e) { throw fail('ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন'); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.url) throw fail(j.error || 'আপলোড হয়নি, আবার চেষ্টা করুন');
+      return j.url;
     }
     return dataURL;
   }

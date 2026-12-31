@@ -18,7 +18,7 @@
 
 ## Supabase সেটআপ
 
-সব কনটেন্ট (সাইট সেটিং, প্রধান সংবাদ, টিকার, ভিডিও, ফটোকার্ড) আর ছবি Supabase এ থাকে।
+সব কনটেন্ট (সাইট সেটিং, প্রধান সংবাদ, টিকার, ভিডিও, ফটোকার্ড) Supabase এ থাকে। ছবি থাকে Cloudflare R2 তে, Supabase এ শুধু লিংক (নিচে **ছবি** অংশ)।
 
 ১. **টেবিল বানানো।** Supabase ড্যাশবোর্ড → SQL Editor এ প্রথমে `supabase/schema.sql`, তারপর `supabase/seed.sql` চালান। দুটোই একাধিকবার চালানো যায়; seed আগের ডেটা মোছে না।
    (Ek-Bindu প্রজেক্টে এই দুটো আগেই চালানো হয়েছে।)
@@ -44,6 +44,28 @@
    এটা `assets/config.js` বানায়, যেটা থেকে ব্রাউজার Supabase এর ঠিকানা পায়। `.env` আর `assets/config.js` গিটে যায় না।
    শুধু **anon** key দিন, `service_role` key কখনো না। স্ক্রিপ্ট service_role key পেলে থেমে যাবে।
 
+৪. **Vercel এর env।** Project Settings → Environment Variables এ (Production আর Preview):
+
+   | নাম | কী |
+   |---|---|
+   | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | ওপরের মতোই |
+   | `SITE_DATA_KEY` | Supabase এর `site_key` টেবিলের চাবি; সার্ভার এটা দিয়ে সাইটের ডেটা আনে (Sensitive) |
+   | `MEDIA_UPLOAD_SECRET` | Cloudflare Worker `ekbindu-media-gw` এর `UPLOAD_SECRET` এর সমান (Sensitive) |
+   | `CRON_SECRET` | যেকোনো লম্বা এলোমেলো লেখা; রোজকার পরিষ্কার (`/api/housekeep`) শুধু Vercel ডাকতে পারে (Sensitive) |
+   | `SITE_URL` | `https://www.ekbindu.com` |
+
+## ছবি (Cloudflare R2) আর বিনামূল্যের সীমা
+
+- অ্যাডমিন যেকোনো JPG/PNG/WebP দিলে `api/upload.js` সেটা WebP বানায়: বড় কপি ১০৮০×১৩৫০ এর মধ্যে আর ১০০KB এর নিচে, ছোট কপি (`-sm.webp`) ৪০০×৫০০ এর মধ্যে আর ৩০KB এর নিচে। দুটোই যায় R2 বাকেট `ekbindu-media` তে, Cloudflare Worker `ekbindu-media-gw` (`upload.ekbindu.com`) দিয়ে। পাঠকেরা ছবি পান `https://img.ekbindu.com/...` থেকে, Cloudflare এর ক্যাশ থেকে (এক বছর)। Supabase এর ব্যান্ডউইথ খরচ হয় না।
+- কে আপলোড করতে পারেন আর জায়গা আছে কিনা, তা Supabase এর `media_begin` ঠিক করে। সব ছবির হিসাব থাকে `media_files` টেবিলে।
+- **৯০% সীমা।** `usage_limits` টেবিলে সীমাগুলো (ডেটাবেস ৫০০MB, মাসে ৫GB ব্যান্ডউইথ, R2 ১০GB, R2 তে মাসে ১০ লাখ লেখা):
+  - R2 ৯০% ছাড়াতে গেলে আগে অব্যবহৃত ছবি, তারপর সবচেয়ে পুরনো সংবাদের ছবি মোছে (সংবাদের লেখা থাকে)।
+  - ডেটাবেস ৯০% ছাড়ালে (রোজ `db_guard`, pg_cron দিয়ে) আগে ৩০ দিনের পুরনো, তারপর ৭ দিনের পুরনো পাঠক-হিসাব মোছে, তারপরও না কমলে সবচেয়ে পুরনো সংবাদ (নতুন ৫০টা সবসময় থাকে)।
+  - মাসের ব্যান্ডউইথের হিসাব ৯০% ছাড়ালে মাসের বাকি সময় সার্ভার ৫ সেকেন্ডের বদলে ৬০ সেকেন্ড পরপর নতুন ডেটা দেখে আর পাঠক গোনা বন্ধ থাকে।
+  - কী মোছা হলো তা থাকে `guard_log` টেবিলে। সুপার অ্যাডমিন SQL Editor এ `select public.usage_report();` চালিয়ে সব হিসাব দেখতে পারেন।
+- রোজ রাতে Vercel `/api/housekeep` চালায় (vercel.json এর `crons`): দুই দিনের বেশি অব্যবহৃত ছবি R2 থেকে মোছে আর R2 এর আসল মাপ Supabase এ লেখে।
+- শেয়ারের প্রিভিউয়ের জন্য `/media/og/...` R2 এর WebP থেকে JPEG বানিয়ে দেয় (`api/media.js`), Vercel এর ক্যাশে থাকে। আগের `/media/...` ঠিকানাগুলো R2 তে পাঠিয়ে দেয়।
+
 ## চালানো
 
 ```
@@ -51,7 +73,7 @@ SUPABASE_URL=https://xxxx.supabase.co SUPABASE_ANON_KEY=… node scripts/build-c
 SUPABASE_URL=https://xxxx.supabase.co SUPABASE_ANON_KEY=… node scripts/dev-server.mjs
 ```
 
-তারপর `http://localhost:3000` আর অ্যাডমিনের জন্য `http://localhost:3000/admin` (পাসওয়ার্ড দিয়ে ঢুকুন)। `scripts/dev-server.mjs` Vercel এর মতোই ঠিকানা সাজায় আর `api/` এর ফাংশন চালায়। কোনো প্যাকেজ ইনস্টল লাগে না।
+তারপর `http://localhost:3000` আর অ্যাডমিনের জন্য `http://localhost:3000/admin` (পাসওয়ার্ড দিয়ে ঢুকুন)। `scripts/dev-server.mjs` Vercel এর মতোই ঠিকানা সাজায় আর `api/` এর ফাংশন চালায়। ছবি বানাতে `sharp` লাগে (`npm install`)। ছবি আপলোড পরীক্ষা করতে `MEDIA_UPLOAD_SECRET` ও দিন।
 
 Supabase ছাড়া শুধু ডেমো দেখতে চাইলে `python3 -m http.server 8000` চালিয়ে `http://localhost:8000/#home` খুলুন (তখন সার্ভারে বানানো পাতা বা সাইটম্যাপ থাকে না)।
 
@@ -74,12 +96,17 @@ Supabase ছাড়া শুধু ডেমো দেখতে চাইল�
 index.html            সাইট আর অ্যাডমিন, দুটোর মার্কআপ (সার্ভার এটাকেই টেমপ্লেট হিসেবে ভরে)
 api/render.js         সার্ভারে পাতা বানায় (প্রচ্ছদ, বিভাগ, সংবাদ, অ্যাডমিন, ৪০৪)
 api/sitemap.js        /sitemap.xml
+api/upload.js         ছবি আপলোড: WebP বানিয়ে R2 তে
+api/media.js          শেয়ারের JPEG (/media/og/...), আগের /media ঠিকানা R2 তে পাঠানো
+api/housekeep.js      রোজকার পরিষ্কার: অব্যবহৃত ছবি মোছা, R2 এর মাপ লেখা
+api/_lib/webp.js      WebP বানানোর নিয়ম (১০০KB আর ৩০KB)
+api/_lib/r2.js        R2 তে লেখা/মোছা (Worker দিয়ে)
 api/_lib/site.js      Supabase থেকে ডেটা, মেটা ট্যাগ, JSON-LD, টেমপ্লেট ভরাট
 assets/view.js        সাইটের HTML টুকরো, সার্ভার আর ব্রাউজার দুটোই এটা চালায়
 assets/app.js         পাতাগুলোর রেন্ডার, রাউটার, অ্যাডমিনের সব ভিউ
 assets/store.js       ডেমো কনটেন্ট আর ডেটা লেয়ার (Supabase, localStorage)
 assets/vendor/        supabase-js
-supabase/schema.sql   টেবিল, RLS, স্টোরেজ, Realtime
+supabase/schema.sql   টেবিল, RLS, Realtime, ছবির হিসাব আর ৯০% সীমার পাহারা
 supabase/seed.sql     ডেমো কনটেন্ট
 scripts/build-config.mjs  .env থেকে assets/config.js বানায়, Vercel এ dist/ তৈরি করে
 scripts/dev-server.mjs    লোকাল সার্ভার, Vercel এর মতো ঠিকানা

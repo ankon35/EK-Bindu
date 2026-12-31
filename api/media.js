@@ -1,48 +1,46 @@
-// /media/<path>: Supabase এর images বাকেটের ছবি নিজের ডোমেইন থেকে।
-// /media/og/<path>: একই ছবি শেয়ারের প্রিভিউয়ের মাপে (১২০০ পিক্সেলের মধ্যে, ছোট JPEG)।
-// /media/w640/<path>: সাইটে দেখানোর জন্য নির্দিষ্ট চওড়ায় ছোট WebP (assets/view.js এর IMG_W)।
-// Vercel এর ইমেজ সার্ভিসের বদলে এখানেই ছোট করি: ফ্রি প্ল্যানে ওটার মাসে ৫,০০০ এর সীমা আছে।
-// উত্তর Vercel এর CDN এ এক বছর থাকে, তাই Facebook এর বট বারবার নামালেও
-// ফাংশন আর Supabase পর্যন্ত যায় শুধু প্রথমবার (প্রতি অঞ্চলে)।
+// ছবি এখন Cloudflare R2 তে (img.ekbindu.com), WebP হিসেবে। এই ফাংশন শুধু দুই কাজ করে:
+// /media/og/<key>: শেয়ারের প্রিভিউয়ের জন্য একই ছবি JPEG এ (১২০০ পিক্সেলের মধ্যে)। সব অ্যাপ WebP প্রিভিউ দেখায় না।
+//   উত্তর Vercel এর CDN এ এক বছর থাকে, তাই Facebook এর বট বারবার নামালেও ফাংশন চলে শুধু প্রথমবার।
+// /media/<key> আর /media/w640/<key>: আগের ঠিকানা (Google বা পুরনো শেয়ারে থেকে যেতে পারে) সোজা R2 তে পাঠায়।
+//   পুরনো .jpg/.png নাম R2 তে একই নামে .webp হয়ে আছে।
 import sharp from 'sharp';
 
-const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const OK = /^[a-z0-9_-]+\/[\w./-]+\.(jpe?g|png|webp|gif)$/i;
+const R2 = 'https://img.ekbindu.com/';
+const KEY = /^(cards|brand|cats)\/\d{4}-\d{2}-\d{2}\/[a-z0-9_-]{4,40}\.(webp|jpe?g|png|gif)$/i;
 const OG_MAX = 1200;
-const WIDTHS = new Set([256, 384, 640, 828, 1080]);
+
+function done(res, status, cache) {
+  res.statusCode = status; res.setHeader('Cache-Control', cache); res.end();
+}
 
 export default async function handler(req, res) {
   let p = new URL(req.url, 'http://x').searchParams.get('p') || '';
   const og = p.startsWith('og/');
   if (og) p = p.slice(3);
   const wm = /^w(\d{2,4})\//.exec(p);
-  const w = wm && WIDTHS.has(+wm[1]) ? +wm[1] : 0;
-  if (wm) p = w ? p.slice(wm[0].length) : ''; // তালিকার বাইরের চওড়া চলবে না (এলোমেলো মাপে ফাংশন খাটানো আটকাতে)
-  if (!SB_URL || !OK.test(p) || p.includes('..')) { res.statusCode = 404; res.setHeader('Cache-Control', 'public, max-age=300'); return res.end(); }
+  if (wm) p = p.slice(wm[0].length);
+  if (!KEY.test(p) || p.includes('..')) return done(res, 404, 'public, max-age=300, s-maxage=86400');
+  const key = p.replace(/\.(jpe?g|png|gif)$/i, '.webp');
+  if (!og) {
+    // ছোট মাপ চাইলে ছোট কপি (-sm, ৪০০ পিক্সেল), নাহলে বড়টা
+    const target = R2 + (wm && +wm[1] <= 400 ? key.replace(/\.webp$/, '-sm.webp') : key);
+    res.statusCode = 301; res.setHeader('Location', target);
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=31536000');
+    return res.end();
+  }
   try {
-    const r = await fetch(`${SB_URL}/storage/v1/object/public/images/${p}`);
-    if (!r.ok) { res.statusCode = r.status === 400 || r.status === 404 ? 404 : 502; res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=600'); return res.end(); }
-    let body = Buffer.from(await r.arrayBuffer()), type = r.headers.get('content-type') || 'image/jpeg';
-    if (w) {
-      try {
-        body = await sharp(body).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
-        type = 'image/webp';
-      } catch (e) { console.error('media w', e.message); }
-    }
-    if (og) {
-      try {
-        body = await sharp(body).rotate().resize({ width: OG_MAX, height: OG_MAX, fit: 'inside', withoutEnlargement: true })
-          .flatten({ background: '#ffffff' }).jpeg({ quality: 72, mozjpeg: true }).toBuffer();
-        type = 'image/jpeg';
-      } catch (e) { console.error('media og', e.message); } // ছোট করা না গেলে আসল ছবিই যায়
-    }
+    const r = await fetch(R2 + key, { headers: { 'User-Agent': 'EkbinduServer/1.0' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return done(res, r.status === 404 ? 404 : 502, r.status === 404 ? 'public, max-age=300, s-maxage=600' : 'no-store');
+    const src = Buffer.from(await r.arrayBuffer());
+    const body = await sharp(src).rotate().resize({ width: OG_MAX, height: OG_MAX, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' }).jpeg({ quality: 78, mozjpeg: true }).toBuffer();
     res.statusCode = 200;
-    res.setHeader('Content-Type', type);
+    res.setHeader('Content-Type', 'image/jpeg');
     res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
     res.setHeader('Vercel-CDN-Cache-Control', 'max-age=31536000');
     res.end(body);
   } catch (e) {
-    console.error('media', e.message);
-    res.statusCode = 502; res.setHeader('Cache-Control', 'no-store'); res.end();
+    console.error('media og', e.message);
+    done(res, 502, 'no-store');
   }
 }
