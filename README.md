@@ -54,6 +54,10 @@
    | `CRON_SECRET` | যেকোনো লম্বা এলোমেলো লেখা; রোজকার পরিষ্কার (`/api/housekeep`) শুধু Vercel ডাকতে পারে (Sensitive) |
    | `SITE_URL` | `https://www.ekbindu.com` |
 
+## ডিপ্লয় (Vercel)
+
+`main` এ পুশ হলে GitHub Action (`.github/workflows/deploy.yml`) Vercel কে প্রোডাকশন ডিপ্লয় করতে বলে; Vercel নিজেই রিপো থেকে কোড নামিয়ে বিল্ড করে। এর জন্য রিপোর Settings → Secrets and variables → Actions এ `VERCEL_TOKEN` লাগে (Vercel → Account Settings → Tokens, স্কোপ ankonh's projects)। Actions ট্যাবের **Run workflow** দিয়ে হাতেও চালানো যায়।
+
 ## ছবি (Cloudflare R2) আর বিনামূল্যের সীমা
 
 - অ্যাডমিন যেকোনো JPG/PNG/WebP দিলে `api/upload.js` সেটা WebP বানায়: বড় কপি ১০৮০×১৩৫০ এর মধ্যে আর ১০০KB এর নিচে, ছোট কপি (`-sm.webp`) ৪০০×৫০০ এর মধ্যে আর ৩০KB এর নিচে। দুটোই যায় R2 বাকেট `ekbindu-media` তে, Cloudflare Worker `ekbindu-media-gw` (`upload.ekbindu.com`) দিয়ে। পাঠকেরা ছবি পান `https://img.ekbindu.com/...` থেকে, Cloudflare এর ক্যাশ থেকে (এক বছর)। Supabase এর ব্যান্ডউইথ খরচ হয় না।

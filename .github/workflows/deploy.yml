@@ -1,0 +1,48 @@
+# main এ পুশ হলে Vercel (ankonh's projects, প্রজেক্ট ek-bindu) এ প্রোডাকশন ডিপ্লয়।
+# Vercel নিজেই GitHub থেকে কোড নামিয়ে বিল্ড করে (রিপো পাবলিক)। দরকার শুধু রিপোর
+# Settings → Secrets and variables → Actions এ VERCEL_TOKEN (Vercel → Account Settings → Tokens)।
+name: Deploy to Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      TEAM_ID: team_EkE8gA08K2NmUIV4bLHLU2ti
+      PROJECT_ID: prj_ym6mTvVcQagSHeEGdGsobtAR3weN
+    steps:
+      - name: Deploy and wait
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::warning::VERCEL_TOKEN নেই, তাই ডিপ্লয় হয়নি"
+            exit 0
+          fi
+          body=$(jq -n --arg p "$PROJECT_ID" --arg sha "$GITHUB_SHA" --arg org "${GITHUB_REPOSITORY%%/*}" --arg repo "${GITHUB_REPOSITORY#*/}" \
+            '{name: "ek-bindu", project: $p, target: "production", gitSource: {type: "github", org: $org, repo: $repo, ref: "main", sha: $sha}}')
+          res=$(curl -sS -X POST "https://api.vercel.com/v13/deployments?teamId=$TEAM_ID" \
+            -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" -d "$body")
+          id=$(echo "$res" | jq -r '.id // empty')
+          if [ -z "$id" ]; then echo "::error::ডিপ্লয় শুরু হয়নি: $(echo "$res" | jq -c '.error // .')"; exit 1; fi
+          echo "deployment $id https://$(echo "$res" | jq -r .url)"
+          for i in $(seq 1 90); do
+            state=$(curl -sS "https://api.vercel.com/v13/deployments/$id?teamId=$TEAM_ID" -H "Authorization: Bearer $VERCEL_TOKEN" | jq -r '.readyState')
+            case "$state" in
+              READY) echo "READY"; exit 0 ;;
+              ERROR|CANCELED) echo "::error::Vercel এ বিল্ড $state"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::১৫ মিনিটেও শেষ হয়নি"; exit 1
