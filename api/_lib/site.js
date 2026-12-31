@@ -52,8 +52,8 @@ const hideStorage = (v) => JSON.parse(JSON.stringify(v).replace(SB_PUB_ALL, '/me
 const CHECK = 5e3, SAVER_CHECK = 60e3, FALLBACK_FRESH = 60e3, KEEP = 24 * 3600e3;
 let checkMs = CHECK;
 let ver = { v: null, at: 0, pending: null };
-function siteVersion() {
-  if (ver.v != null && Date.now() - ver.at < checkMs) return Promise.resolve(ver.v);
+export function siteVersion({ fresh = false } = {}) {
+  if (!fresh && ver.v != null && Date.now() - ver.at < checkMs) return Promise.resolve(ver.v);
   if (!ver.pending) {
     ver.pending = sbRpc('site_version', {}).then((v) => { ver = { v, at: Date.now(), pending: null }; return v; },
       (e) => { ver.pending = null; throw e; });
@@ -64,7 +64,7 @@ const memos = new Map();
 function load(key, v, fetcher) {
   const m = memos.get(key);
   if (m?.pending && m.pv === v) return m.pending;
-  const pending = fetcher().then((data) => { memos.set(key, { v, at: Date.now(), data }); return data; },
+  const pending = fetcher(v).then((data) => { memos.set(key, { v, at: Date.now(), data }); return data; },
     (e) => { if (m) memos.set(key, m); else memos.delete(key); if (m?.data && Date.now() - m.at < KEEP) return m.data; throw e; });
   memos.set(key, { ...(m || {}), pending, pv: v });
   return pending;
@@ -82,15 +82,41 @@ async function cached(key, fetcher) {
   return load(key, v, fetcher);
 }
 
+// সার্ভারের সব কপি (নতুন চালু হওয়া কপিও) একই ভার্সনের ডেটা Vercel এর CDN থেকে নেয় (/api/data?v=ভার্সন)।
+// তাই প্রতিটা বদলের পর Supabase থেকে বড় ডেটা আসে একবারই, প্রতিটা সার্ভার কপির জন্য আলাদা করে নয়।
+// CDN না পেলে (প্রিভিউ, লোকাল, সমস্যা) আগের মতো সরাসরি Supabase
+const SHARE = process.env.VERCEL_ENV === 'production' && /^https:\/\/[a-z0-9.-]+\/?$/i.test(process.env.SITE_URL || '')
+  ? process.env.SITE_URL.replace(/\/+$/, '') : '';
+async function liteFromCdn(v) {
+  if (!SHARE || v == null) return null;
+  try {
+    const r = await fetch(`${SHARE}/api/data?v=${encodeURIComponent(v)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return d && String(d.v) === String(v) && Array.isArray(d.cards) ? d : null;
+  } catch { return null; }
+}
+
 // bodies=false: সংবাদের বিস্তারিত লেখা ছাড়া (প্রায় ১৩ গুণ ছোট)। শুধু RSS/llms এ পুরো লেখা লাগে
-export function loadData({ bodies = false } = {}) {
+// direct: CDN বাদ দিয়ে সরাসরি Supabase (শুধু /api/data নিজে এটা চায়)
+export function loadData({ bodies = false, direct = false } = {}) {
   if (!SB_URL || !SB_KEY || !DATA_KEY) return Promise.reject(new Error('SUPABASE_URL / SUPABASE_ANON_KEY / SITE_DATA_KEY নেই'));
-  return cached(bodies ? 'full' : 'lite', async () => {
-    const d = hideStorage(await sbRpc('site_data', { p_bodies: bodies }));
+  return cached(bodies ? 'full' : direct ? 'lite!' : 'lite', async (v) => {
+    const have = !bodies && memos.get('lite');
+    if (have?.data && have.v === v) return have.data;
+    const d = (!bodies && !direct && await liteFromCdn(v)) || hideStorage(await sbRpc('site_data', { p_bodies: bodies }));
     checkMs = d.saver ? SAVER_CHECK : CHECK;
     return { settings: d.settings || null, lead: d.lead || null, ticker: d.ticker || [], videos: d.videos || [], cards: d.cards || [], categories: d.categories || null,
       saver: !!d.saver };
   });
+}
+
+// পাঠকের পাতা Vercel এর CDN এ ৩০ মিনিট পর্যন্ত থাকে, ফাংশন আর Supabase কে না ডেকে। অ্যাডমিন কিছু সেভ করলে
+// /api/purge সব পাতা (ট্যাগ "pages") নতুন করে বানাতে বলে, তাই নতুন সংবাদ কয়েক সেকেন্ডেই সাইটে আসে
+export const PAGE_TAG = 'pages';
+export function pageCache(res, status = 200) {
+  res.setHeader('Cache-Control', status === 200 ? 'public, max-age=0, s-maxage=1800, stale-while-revalidate=300' : 'public, max-age=0, s-maxage=600');
+  res.setHeader('Vercel-Cache-Tag', PAGE_TAG);
 }
 
 // একটা সংবাদের পুরো লেখা (সংবাদের পাতা আর ব্রাউজারে এক পাতা থেকে আরেক পাতায় গেলে)

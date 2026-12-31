@@ -169,7 +169,8 @@ const Live = (() => {
   let lastSig = '', wantFull = false, full = false;
 
   let ownerCols = true;
-  async function sbLoad() {
+  // withCards=false: শুধু ছোট টেবিলগুলো (সেটিংস, প্রধান সংবাদ, টিকার, ভিডিও, বিভাগ), সংবাদের তালিকা যেমন আছে থাকে
+  async function sbLoad({ withCards = true } = {}) {
     try {
       const [st, ld, tk, vd, cd, ct] = await Promise.all([
         sb.from('settings').select('name,suffix,about,url,location,editor,owners,ads_client,ads_slots,socials,links,logo').eq('id', 1).maybeSingle(),
@@ -177,17 +178,17 @@ const Live = (() => {
         authUser ? sb.from('lead_story').select('*').eq('id', 1).maybeSingle() : { data: null },
         sb.from('ticker_items').select('text').order('position'),
         sb.from('videos').select('yt_id,title,duration').order('position'),
-        authUser ? sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at' + (ownerCols ? ',' + OWNER_FIELDS.join(',') : '')).order('date', { ascending: false }).order('id', { ascending: false }).limit(500) : { data: [] },
+        !withCards ? { data: cards } : authUser ? sb.from('cards').select(CARD_FIELDS.join(',') + ',views,updated_at' + (ownerCols ? ',' + OWNER_FIELDS.join(',') : '')).order('date', { ascending: false }).order('id', { ascending: false }).limit(500) : { data: [] },
         // টেবিল না থাকলেও (পুরোনো ডেটাবেস) সাইট চলে, তখন শুরুর বিভাগগুলো
         sb.from('categories').select(CAT_FIELDS.join(',')).order('position')
           .then((r) => (r.error ? sb.from('categories').select('name,slug,icon').order('position') : r)) // কার্ডের ঘর না থাকা পুরোনো ডেটাবেস
           .then((r) => r, () => ({ data: null })),
       ]);
       // পুরোনো ডেটাবেসে created_by কলাম নেই: সেটা ছাড়া আবার আনি
-      if (cd.error && ownerCols && /created_by|created_at/.test(cd.error.message || '')) { ownerCols = false; return sbLoad(); }
+      if (cd.error && ownerCols && /created_by|created_at/.test(cd.error.message || '')) { ownerCols = false; return sbLoad({ withCards }); }
       [st, ld, tk, vd, cd].forEach(sbOk);
       sbApply({ settings: st.data, lead: ld.data, ticker: tk.data, videos: vd.data, cards: cd.data, categories: ct.error ? null : ct.data });
-      full = true;
+      if (withCards) full = true;
     } catch (e) {
       if (boot && !full && !wantFull) return; // সার্ভারের ডেটা দিয়েই পাতা চলছে
       mode = 'error';
@@ -229,17 +230,56 @@ const Live = (() => {
         setTimeout(async () => { await sbAuth(); await sbLoad(); }, 0);
       }
     });
-    // অন্য কেউ পাবলিশ করলে সাথে সাথে আপডেট
-    let t;
+    // অন্য কেউ পাবলিশ করলে সাথে সাথে আপডেট। সংবাদ বদলালে লাইভ বার্তাতেই পুরো সারিটা আসে, সেটাই বসাই;
+    // সব সংবাদ (৫০০টা, প্রায় ৪০০KB) আবার আনি না, তাতে Supabase এর মাসিক ডেটা বাঁচে।
+    // ছোট টেবিল বদলালে শুধু সেগুলোই আবার আনি
+    let t, tAll;
     sb.channel('newscard').on('postgres_changes', { event: '*', schema: 'public' }, (p) => {
-      // কেউ সংবাদ পড়লে শুধু পড়ার সংখ্যা বদলায়; তার জন্য সব ডেটা আবার আনি না
-      if (p && p.table === 'cards' && p.eventType === 'UPDATE' && p.new) {
-        const c = cards.find((x) => x.id === p.new.id);
-        const same = (k) => JSON.stringify(c[k] ?? null) === JSON.stringify(p.new[k] ?? null);
-        if (c && 'body' in c && CARD_FIELDS.every(same)) { c.views = p.new.views; return; }
+      if (p && p.table === 'cards') {
+        if (cardChange(p)) return;
+        clearTimeout(tAll); tAll = setTimeout(sbLoad, 400);
+        return;
       }
-      clearTimeout(t); t = setTimeout(sbLoad, 400);
+      clearTimeout(t); t = setTimeout(() => sbLoad({ withCards: false }), 400);
     }).subscribe();
+  }
+  const CARD_KEEP = [...CARD_FIELDS, 'views', 'updated_at', ...OWNER_FIELDS];
+  const newerFirst = (a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+  // লাইভ বার্তা থেকে একটা সংবাদ বসানো/বদলানো/সরানো। false মানে বার্তা অসম্পূর্ণ, তখন পুরো তালিকা আবার আনি
+  function cardChange(p) {
+    if (p.eventType === 'DELETE') {
+      const id = p.old && p.old.id;
+      if (!id) return false;
+      const n = cards.length;
+      cards = cards.filter((c) => c.id !== id);
+      if (cards.length !== n) changed();
+      return true;
+    }
+    const row = p.new;
+    if (!row || !row.id || !CARD_FIELDS.every((k) => k in row)) return false;
+    const i = cards.findIndex((c) => c.id === row.id), c = i >= 0 ? cards[i] : null;
+    // কেউ সংবাদ পড়লে শুধু পড়ার সংখ্যা বদলায়
+    if (c && CARD_FIELDS.every((k) => JSON.stringify(c[k] ?? null) === JSON.stringify(row[k] ?? null))) { c.views = row.views; return true; }
+    // তালিকার (নতুন ৫০০টার) বাইরের পুরনো সংবাদ কেউ পড়লে তালিকায় আনি না
+    if (!c && cards.length >= 500 && newerFirst(row, cards[cards.length - 1]) > 0) return true;
+    const next = Object.fromEntries(CARD_KEEP.filter((k) => k in row).map((k) => [k, row[k]]));
+    if (c) cards[i] = { ...c, ...next }; else cards.push(next);
+    cards.sort(newerFirst);
+    changed();
+    return true;
+  }
+  function changed() {
+    const now = sig();
+    if (now !== lastSig) { lastSig = now; emit(); }
+  }
+  // সেভের পর পাঠকের পাতা (Vercel এর CDN এ জমা থাকে) নতুন করে বানাতে বলি। কয়েকটা সেভ একসাথে হলে একবারই
+  let purgeT = 0;
+  function purgePages() {
+    clearTimeout(purgeT);
+    purgeT = setTimeout(async () => {
+      const token = sb && (await sb.auth.getSession()).data?.session?.access_token;
+      if (token) fetch('/api/purge', { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
+    }, 800);
   }
 
   // সার্ভার পাতার সাথে ডেটা পাঠালে শুরুতেই সেটা দেখাই, Supabase পরে ধীরে লোড হয়
@@ -312,7 +352,7 @@ const Live = (() => {
     site = { ...(site || {}), ...clean };
     emit();
     if (mode === 'local') return persistLocal();
-    if (mode === 'supabase') return queue(() => sbSaveSite(patch)).then(() => true, onWriteError);
+    if (mode === 'supabase') return queue(() => sbSaveSite(patch)).then(() => (purgePages(), true), onWriteError);
     return onWriteError();
   }
   // ---------- পাঠক গোনা ----------
@@ -417,13 +457,13 @@ const Live = (() => {
     if (i >= 0) cards[i] = { ...card }; else cards.unshift({ ...card });
     emit();
     if (mode === 'local') return persistLocal();
-    if (mode === 'supabase') return sb.from('cards').upsert(toRow(card)).then(sbOk).then(() => true, onWriteError);
+    if (mode === 'supabase') return sb.from('cards').upsert(toRow(card)).then(sbOk).then(() => (purgePages(), true), onWriteError);
     return onWriteError();
   }
   async function deleteCard(id) {
     cards = cards.filter((c) => c.id !== id); emit();
     if (mode === 'local') return persistLocal();
-    if (mode === 'supabase') return sb.from('cards').delete().eq('id', id).then(sbOk).then(() => true, onWriteError);
+    if (mode === 'supabase') return sb.from('cards').delete().eq('id', id).then(sbOk).then(() => (purgePages(), true), onWriteError);
     return onWriteError();
   }
   async function resetDemo() {
@@ -436,6 +476,7 @@ const Live = (() => {
         await sbSaveSite({ settings: s.settings, lead: s.lead, ticker: s.ticker, videos: s.videos });
         sbOk(await sb.from('cards').upsert(list.map(toRow)));
         await sbLoad();
+        purgePages();
         return true;
       }
       return onWriteError();
@@ -478,9 +519,35 @@ const Live = (() => {
 
   /* ছবি: সার্ভার (api/upload.js) WebP বানিয়ে Cloudflare R2 তে রাখে, ফেরত দেয় img.ekbindu.com এর লিংক।
      নাহলে (ডেমো) ডেটা URL */
+  // ছবি ব্রাউজারেই WebP বানাই: ১০৮০×১৩৫০ এর মধ্যে, ১০০KB এর নিচে (সার্ভারের নিয়মের মতোই)। তাহলে সার্ভারকে
+  // শুধু ছোট কপিটা বানাতে হয়, Vercel এর CPU প্রায় লাগে না। যে ব্রাউজার WebP বানাতে পারে না, সেখানে সার্ভার বানায়
+  const WEBP_MAX = 100 * 1024;
+  async function toWebpBlob(blob) {
+    try {
+      const img = await createImageBitmap(blob);
+      const qs = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8];
+      for (let scale = Math.min(1, 1080 / img.width, 1350 / img.height), round = 0; round < 6; round++, scale *= 0.85) {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const enc = (q) => new Promise((r) => c.toBlob(r, 'image/webp', q));
+        const top = await enc(qs[qs.length - 1]);
+        if (!top || top.type !== 'image/webp') return null;
+        if (top.size <= WEBP_MAX) return top;
+        let lo = 0, hi = qs.length - 2, best = null;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1, b = await enc(qs[mid]);
+          if (b && b.size <= WEBP_MAX) { best = b; lo = mid + 1; } else hi = mid - 1;
+        }
+        if (best) return best;
+      }
+    } catch (e) { /* পুরনো ব্রাউজার: সার্ভার বানাবে */ }
+    return null;
+  }
   async function uploadImage(dataURL, { folder = 'cards' } = {}) {
-    const blob = await (await fetch(dataURL)).blob();
+    let blob = await (await fetch(dataURL)).blob();
     if (mode === 'supabase') {
+      blob = (await toWebpBlob(blob)) || blob;
       const fail = (m) => Object.assign(new Error(m), { user: true });
       const token = sb && (await sb.auth.getSession()).data?.session?.access_token;
       if (!token) throw fail('আবার লগইন করুন');

@@ -1,6 +1,6 @@
 // /api/card?id=... : একটা সংবাদের পুরো লেখা। পাঠকের ব্রাউজার এক সংবাদ থেকে আরেকটায় গেলে এটা ডাকে,
 // Supabase কে না। উত্তর Vercel এর CDN এ ক্যাশ থাকে, তাই একই সংবাদ হাজারজন পড়লেও Supabase এ যায় খুব কম
-import { cardBody } from './_lib/site.js';
+import { cardBody, pageCache } from './_lib/site.js';
 
 const ID_OK = /^[a-z0-9_-]{1,64}$/i;
 
@@ -11,7 +11,8 @@ export default async function handler(req, res) {
   try {
     const body = await cardBody(id);
     res.statusCode = body == null ? 404 : 200;
-    res.setHeader('Cache-Control', body == null ? 'public, max-age=60, s-maxage=300' : 'public, max-age=30, s-maxage=30, stale-while-revalidate=300');
+    pageCache(res, res.statusCode);
+    res.setHeader('Cache-Control', body == null ? 'public, max-age=60, s-maxage=600' : 'public, max-age=30, s-maxage=1800, stale-while-revalidate=300');
     res.end(JSON.stringify(body == null ? {} : { body }));
   } catch (e) {
     console.error('card', e.message);

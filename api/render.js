@@ -1,5 +1,5 @@
 // সাইটের সব পাতা এখান থেকে যায় (vercel.json এর rewrites দেখুন)
-import { loadData, withBody, renderPage, shell, siteUrl } from './_lib/site.js';
+import { loadData, withBody, renderPage, shell, siteUrl, pageCache } from './_lib/site.js';
 
 const send = (res, status, html, headers = {}) => {
   res.statusCode = status;
@@ -44,8 +44,6 @@ export default async function handler(req, res) {
   }
   const cat = route === 'home' ? (url.searchParams.get('cat') || '').slice(0, 60) : '';
   const { status, html } = renderPage({ raw, page, arg: id, base: siteUrl(req), cat });
-  send(res, status, html, {
-    'Cache-Control': status === 200 ? 'public, max-age=0, s-maxage=20, stale-while-revalidate=60' : 'public, max-age=0, s-maxage=60',
-    ...(status === 404 ? { 'X-Robots-Tag': 'noindex' } : {}),
-  });
+  pageCache(res, status);
+  send(res, status, html, status === 404 ? { 'X-Robots-Tag': 'noindex' } : {});
 }

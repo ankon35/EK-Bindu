@@ -32,10 +32,12 @@ async function fit(input, w, h, maxBytes, qStart, effort) {
 }
 
 // input: Buffer (JPEG/PNG/WebP/GIF এর প্রথম ফ্রেম)। effort: ৬ ধীর কিন্তু ছোট, ৪ দ্রুত (সার্ভারে)
+// ব্রাউজার আগেই নিয়মমতো WebP বানিয়ে পাঠালে (মাপ আর আকার ঠিক থাকলে) বড় কপিটা আর বানাই না, শুধু ছোট কপি
 export async function toWebp(input, { effort = 5 } = {}) {
   const meta = await sharp(input).metadata();
   if (!meta.width || !meta.height || meta.width * meta.height > 40e6) throw new Error('bad image');
-  const full = await fit(input, 1080, 1350, MAX_BYTES, 80, effort);
+  const ready = meta.format === 'webp' && !(meta.pages > 1) && meta.width <= 1080 && meta.height <= 1350 && input.length <= MAX_BYTES;
+  const full = ready ? { data: input, info: { width: meta.width, height: meta.height }, q: null } : await fit(input, 1080, 1350, MAX_BYTES, 80, effort);
   const small = await fit(full.data, 400, 500, SMALL_MAX, 65, effort);
   return { full: full.data, small: small.data, width: full.info.width, height: full.info.height, q: full.q };
 }

@@ -390,13 +390,19 @@ create policy "admin delete" on public.cards for delete to authenticated
   using ((select public.has_perm('cards_all')) or ((select public.has_perm('cards')) and created_by = (select auth.uid())));
 
 -- ---------- ছবির স্টোরেজ ----------
--- ছবি এখন Cloudflare R2 তে (নিচে "ছবি Cloudflare R2 তে" অংশ)। Supabase Storage এ কেউ কিছু লিখতে বা পড়তে পারে না,
--- যাতে Supabase এর স্টোরেজ আর ব্যান্ডউইথের সীমা খরচ না হয়
+-- ছবি এখন Cloudflare R2 তে (নিচে "ছবি Cloudflare R2 তে" অংশ)। Supabase Storage এ কোনো বাকেট বা পলিসি নেই,
+-- তাই Supabase থেকে কখনো ছবি যায় না (স্টোরেজ আর "Cached Egress" শূন্য থাকে)
 drop policy if exists "images public read" on storage.objects;
 drop policy if exists "images admin insert" on storage.objects;
 drop policy if exists "images admin update" on storage.objects;
 drop policy if exists "images admin delete" on storage.objects;
-update storage.buckets set public = false where id = 'images';
+do $$
+begin
+  if exists (select 1 from storage.buckets where id = 'images') and not exists (select 1 from storage.objects where bucket_id = 'images') then
+    perform set_config('storage.allow_delete_query', 'true', true);
+    delete from storage.buckets where id = 'images';
+  end if;
+end $$;
 
 -- ---------- লাইভ আপডেট (Realtime) ----------
 -- পাবলিশ করলে খোলা সাইট নিজে থেকে আপডেট হয়
@@ -537,6 +543,16 @@ grant execute on function public.track_view(text, text, text, boolean) to anon, 
 grant execute on function public.track_time(bigint, text, integer) to anon, authenticated;
 
 -- অ্যাডমিনের অ্যানালিটিক্স পাতার সব হিসাব একবারে (বাংলাদেশ সময় ধরে দিন)
+-- পুরনো মাসের পাঠক গোনার মোট হিসাব। বিস্তারিত পেজভিউ (page_views) রাখা হয় এই মাস আর আগের ৩ মাসের;
+-- তার আগের মাসগুলো মোছার আগে এখানে মাসের মোট জমা হয় (db_guard), যেন বছরের চার্ট ঠিক থাকে আর ডেটাবেস ছোট থাকে
+create table if not exists public.views_monthly (
+  month date primary key,
+  visitors bigint not null default 0,
+  views bigint not null default 0
+);
+alter table public.views_monthly enable row level security;
+revoke all on public.views_monthly from anon, authenticated;
+
 create or replace function public.analytics_summary(p_from date, p_to date)
 returns jsonb
 language plpgsql
@@ -591,11 +607,17 @@ begin
     'monthly', (select coalesce(jsonb_agg(jsonb_build_object('month', to_char(m.month, 'YYYY-MM'), 'visitors', coalesce(a.visitors, 0), 'views', coalesce(a.views, 0)) order by m.month), '[]')
       from (select generate_series(date_trunc('month', p_to::timestamp) - interval '11 months', date_trunc('month', p_to::timestamp), interval '1 month')::date as month) m
       left join (
-        select date_trunc('month', pv.at at time zone 'Asia/Dhaka')::date as month, count(distinct visitor) as visitors, count(*) as views
-        from public.page_views pv
-        where pv.at >= ((date_trunc('month', p_to::timestamp) - interval '11 months') at time zone 'Asia/Dhaka')
-          and pv.at < ((date_trunc('month', p_to::timestamp) + interval '1 month') at time zone 'Asia/Dhaka')
-        group by 1) a using (month))
+        select u.month, sum(u.visitors)::bigint as visitors, sum(u.views)::bigint as views from (
+          select date_trunc('month', pv.at at time zone 'Asia/Dhaka')::date as month, count(distinct visitor) as visitors, count(*) as views
+          from public.page_views pv
+          where pv.at >= ((date_trunc('month', p_to::timestamp) - interval '11 months') at time zone 'Asia/Dhaka')
+            and pv.at < ((date_trunc('month', p_to::timestamp) + interval '1 month') at time zone 'Asia/Dhaka')
+          group by 1
+          union all
+          select vm.month, vm.visitors, vm.views from public.views_monthly vm
+          where vm.month >= (date_trunc('month', p_to::timestamp) - interval '11 months')::date
+            and vm.month <= date_trunc('month', p_to::timestamp)::date) u
+        group by u.month) a using (month))
   ) into result;
   return result;
 end;
@@ -1236,8 +1258,11 @@ begin
 end;
 $$;
 
--- ডেটাবেস পাহারা (রোজ pg_cron থেকে)। ৯০% ছাড়ালে: আগে ৩০ দিনের, তারপর ৭ দিনের বেশি পুরনো পেজভিউ, তারপরও না হলে
--- সবচেয়ে পুরনো সংবাদ (নতুন ৫০টা সবসময় থাকে)। মোছা জায়গা রাতের VACUUM এর পরে আবার কাজে লাগে।
+-- ডেটাবেস পাহারা (রোজ pg_cron থেকে)।
+-- রোজ: বিস্তারিত পেজভিউ শুধু এই মাস আর আগের ৩ মাসের থাকে (পুরনোগুলোর মাসের মোট views_monthly তে যায়),
+-- পেজভিউ কখনো ১,৫০,০০০ সারির (~৫০MB) বেশি নয়, মোছা ছবির পুরনো হিসাব (৩০ দিন) আর পুরনো লগ সরে যায়।
+-- ৯০% ছাড়ালে: আগে ৩০ দিনের, তারপর ৭ দিনের বেশি পুরনো পেজভিউ, তারপরও না হলে সবচেয়ে পুরনো সংবাদ
+-- (নতুন ৫০টা সবসময় থাকে)। মোছা জায়গা রাতের VACUUM এর পরে আবার কাজে লাগে।
 -- ডেটা সীমার (egress) হিসাবও এখানে: ৯০% ছাড়ালে saver চালু
 create or replace function public.db_guard()
 returns jsonb
@@ -1246,10 +1271,27 @@ security definer
 set search_path = ''
 as $$
 declare lim public.usage_limits; used bigint; need bigint; n bigint; avg_row numeric; pv_del bigint := 0; c_del bigint := 0; keep interval;
-  egress bigint; v_saver boolean;
+  egress bigint; v_saver boolean; keep_from timestamptz; pv_old bigint := 0; pv_max constant bigint := 150000;
 begin
   select * into lim from public.usage_limits where id = 1;
   delete from public.rate_hits where at < now() - interval '1 day';
+  delete from public.media_files where deleted_at < now() - interval '30 days';
+  delete from public.guard_log where id <= (select id from public.guard_log order by id desc offset 300 limit 1);
+  -- পুরনো মাসের বিস্তারিত পেজভিউ → মাসের মোট, তারপর মোছা
+  keep_from := (date_trunc('month', now() at time zone 'Asia/Dhaka') - interval '3 months') at time zone 'Asia/Dhaka';
+  with d as (delete from public.page_views where at < keep_from returning at, visitor),
+       s as (insert into public.views_monthly as vm (month, visitors, views)
+             select date_trunc('month', d.at at time zone 'Asia/Dhaka')::date, count(distinct d.visitor), count(*) from d group by 1
+             on conflict (month) do update set visitors = vm.visitors + excluded.visitors, views = vm.views + excluded.views returning 1)
+  select count(*) into pv_old from d;
+  select count(*) into n from public.page_views;
+  if n > pv_max then
+    with d as (delete from public.page_views where id in (select id from public.page_views order by id limit n - pv_max) returning at, visitor),
+         s as (insert into public.views_monthly as vm (month, visitors, views)
+               select date_trunc('month', d.at at time zone 'Asia/Dhaka')::date, count(distinct d.visitor), count(*) from d group by 1
+               on conflict (month) do update set visitors = vm.visitors + excluded.visitors, views = vm.views + excluded.views returning 1)
+    select pv_old + count(*) into pv_old from d;
+  end if;
   perform public.usage_add(0, 0, 0);
   -- পাঠকের ব্রাউজার থেকে আসা ছোট ছোট অনুরোধ (track_view, track_time): প্রতি পেজভিউ ~১.৫KB ধরে
   egress := (select egress_est from public.usage_month where month = public.month0())
@@ -1265,7 +1307,10 @@ begin
       foreach keep in array array[interval '30 days', interval '7 days'] loop
         exit when need <= 0;
         with d as (delete from public.page_views where id in (
-          select id from public.page_views where at < now() - keep order by id limit ceil(need / avg_row)::bigint) returning 1)
+          select id from public.page_views where at < now() - keep order by id limit ceil(need / avg_row)::bigint) returning at, visitor),
+             s as (insert into public.views_monthly as vm (month, visitors, views)
+                   select date_trunc('month', d.at at time zone 'Asia/Dhaka')::date, count(distinct d.visitor), count(*) from d group by 1
+                   on conflict (month) do update set visitors = vm.visitors + excluded.visitors, views = vm.views + excluded.views returning 1)
         select count(*) into n from d;
         pv_del := pv_del + n; need := need - (n * avg_row)::bigint;
       end loop;
@@ -1279,7 +1324,8 @@ begin
     end if;
     insert into public.guard_log (what, detail) values ('db', jsonb_build_object('used', used, 'page_views_deleted', pv_del, 'cards_deleted', c_del));
   end if;
-  return jsonb_build_object('db_used', used, 'egress_est', egress, 'saver', v_saver, 'page_views_deleted', pv_del, 'cards_deleted', c_del);
+  return jsonb_build_object('db_used', used, 'egress_est', egress, 'saver', v_saver, 'page_views_deleted', pv_del, 'cards_deleted', c_del,
+    'old_page_views_summarized', pv_old);
 end;
 $$;
 

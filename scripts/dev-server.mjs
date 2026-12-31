@@ -14,6 +14,8 @@ const { default: cardApi } = await import(join(root, 'api/card.js'));
 const { default: media } = await import(join(root, 'api/media.js'));
 const { default: upload } = await import(join(root, 'api/upload.js'));
 const { default: housekeep } = await import(join(root, 'api/housekeep.js'));
+const { default: dataApi } = await import(join(root, 'api/data.js'));
+const { default: purge } = await import(join(root, 'api/purge.js'));
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const STATIC = /^\/(assets|img)\/|^\/(favicon\.ico|favicon\.svg|apple-touch-icon\.png|robots\.txt)$/;
@@ -36,6 +38,8 @@ createServer(async (req, res) => {
   if (p.startsWith('/media/')) { req.url = '/api/media?p=' + encodeURIComponent(p.slice(7)); return media(req, res); }
   if (p === '/api/upload') return upload(req, res);
   if (p === '/api/housekeep') return housekeep(req, res);
+  if (p === '/api/data') return dataApi(req, res);
+  if (p === '/api/purge') return purge(req, res);
   if (STATIC.test(p)) {
     const file = join(root, normalize(p));
     try {
